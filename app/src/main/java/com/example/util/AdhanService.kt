@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class ActiveAdhan(val prayerKey: String, val prayerTime: String)
 
-/** Permite à interface mostrar o botão "Parar" enquanto o adhan toca. */
 object AdhanState {
     internal val current = MutableStateFlow<ActiveAdhan?>(null)
     val active: StateFlow<ActiveAdhan?> = current.asStateFlow()
@@ -44,7 +43,7 @@ object AdhanNotifications {
     private fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val playing = NotificationChannel(PLAYING_CHANNEL, "Adhan a tocar", NotificationManager.IMPORTANCE_HIGH).apply {
-            setSound(null, null) // o som é tocado pelo serviço
+            setSound(null, null)
             enableVibration(true)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
@@ -122,10 +121,6 @@ object AdhanNotifications {
     }
 }
 
-/**
- * Serviço em primeiro plano que toca o adhan. Ao contrário de um BroadcastReceiver,
- * o Android não o mata a meio do áudio quando a app está fechada.
- */
 class AdhanService : Service() {
     private var player: MediaPlayer? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -167,16 +162,18 @@ class AdhanService : Service() {
 
     private fun play() {
         val soundId = getSharedPreferences(AdhanAlarmScheduler.PREFS_NAME, Context.MODE_PRIVATE)
-            .getString("adhan_sound", "adhan_mecca") ?: "adhan_mecca"
-        val file = AdhanOfflineManager.getAdhanFile(this, AdhanAudioData.getOptionById(soundId))
+            .getString("adhan_sound", AdhanAudioData.DEFAULT_ID) ?: AdhanAudioData.DEFAULT_ID
+        val option = AdhanAudioData.getOptionById(soundId)
         releasePlayer()
-        if (file.length() > 5000) {
+
+        val afd = AdhanAudioData.openAsset(this, option)
+        if (afd != null) {
             try {
                 player = newPlayer().apply {
-                    setDataSource(file.absolutePath)
+                    setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                    afd.close()
                     setOnCompletionListener { finishWithNotice() }
                     setOnErrorListener { _, _, _ ->
-                        file.delete() // ficheiro estragado: será descarregado de novo
                         playSystemAlarm()
                         true
                     }
@@ -185,14 +182,13 @@ class AdhanService : Service() {
                 }
                 return
             } catch (e: Exception) {
-                Log.e(TAG, "Falha ao tocar o adhan descarregado", e)
-                file.delete()
+                Log.e(TAG, "Falha ao tocar adhan do asset ${option.assetPath}", e)
+                try { afd.close() } catch (_: Exception) {}
             }
         }
         playSystemAlarm()
     }
 
-    /** Recurso quando o adhan ainda não foi descarregado. */
     private fun playSystemAlarm() {
         releasePlayer()
         try {
@@ -204,7 +200,6 @@ class AdhanService : Service() {
                 prepare()
                 start()
             }
-            // o alarme do sistema repete em ciclo: limita a 1 minuto
             handler.removeCallbacks(timeout)
             handler.postDelayed(timeout, 60_000L)
         } catch (e: Exception) {
