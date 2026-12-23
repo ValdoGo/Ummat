@@ -176,10 +176,18 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         val prayerKey = intent?.getStringExtra("prayer_key") ?: return
         val prayerTime = intent.getStringExtra("prayer_time") ?: ""
 
+        val advance = intent.getIntExtra("advance_minutes", 0)
+        val prayerAt = intent.getLongExtra("trigger_at", 0L) + advance * 60_000L
+        val prefs = context.getSharedPreferences(AdhanAlarmScheduler.PREFS_NAME, Context.MODE_PRIVATE)
+        val playedKey = "adhan_played_$prayerKey"
+
         if (intent.action == AdhanAlarmScheduler.ACTION_REMINDER) {
-            AdhanNotifications.showReminder(
-                context, prayerKey, prayerTime, intent.getIntExtra("advance_minutes", 0)
-            )
+            // O adhan toca N minutos antes da salah
+            prefs.edit().putLong(playedKey, prayerAt).apply()
+            AdhanService.start(context, prayerKey, prayerTime)
+        } else if (kotlin.math.abs(prefs.getLong(playedKey, 0L) - prayerAt) < 90_000L) {
+            // Já tocou com antecedência: na hora certa só notifica
+            AdhanNotifications.showPrayerTime(context, prayerKey, prayerTime)
         } else {
             AdhanService.start(context, prayerKey, prayerTime)
         }

@@ -61,7 +61,13 @@ class AudioPlayerManager(private val context: Context) {
                         .setUsage(AudioAttributes.USAGE_MEDIA)
                         .build()
                 )
-                setDataSource(track.url)
+                if (track.url.startsWith("asset:///")) {
+                    context.assets.openFd(track.url.removePrefix("asset:///")).use {
+                        setDataSource(it.fileDescriptor, it.startOffset, it.length)
+                    }
+                } else {
+                    setDataSource(track.url)
+                }
                 setOnPreparedListener { mp ->
                     mp.start()
                     _playbackState.value = PlaybackState.PLAYING
