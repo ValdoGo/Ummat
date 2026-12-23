@@ -25,6 +25,19 @@ object QuranDownloads {
     private const val FOLDER = "quran"
     private val FILE_NAME = Regex("""r(\d+)_s(\d+)\.mp3""")
 
+    /** Pasta de cada recitador (pela ordem dos ids) em download.quranicaudio.com. */
+    private val RECITERS = listOf(
+        "mishaari_raashid_al_3afaasee", "abdurrahmaan_as-sudays", "abdul_basit_murattal",
+        "abdulbaset_mujawwad", "maher_256", "sa3d_al-ghaamidi/complete", "rifai",
+        "abu_bakr_ash-shaatree", "yasser_ad-dussary", "sa3ood_al-shuraym",
+        "abdullaah_3awwaad_al-juhaynee"
+    )
+
+    fun audioUrl(reciterId: Int, surah: Int): String {
+        val folder = RECITERS.getOrElse(reciterId - 1) { RECITERS.first() }
+        return "https://download.quranicaudio.com/quran/$folder/${surah.toString().padStart(3, '0')}.mp3"
+    }
+
     private fun dir(context: Context) =
         File(context.getExternalFilesDir(null) ?: context.filesDir, FOLDER).apply { mkdirs() }
 
