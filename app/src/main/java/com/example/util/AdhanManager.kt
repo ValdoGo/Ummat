@@ -66,7 +66,6 @@ object AdhanAudioData {
         option("bakir_bash", "Bakir Bash", "Turquia / Otomano", "Bakir-Bash"),
         option("hafez", "Hafez", "Turquia / Istambul", "Hafez"),
         option("hafiz_murad", "Hafiz Murad", "Turquia / Melódico", "Hafiz-Murad"),
-        option("minshawi", "Minshawi", "Muhammad Siddiq Al-Minshawi", "Menshawi"),
         option("naghshbandi", "Naghshbandi", "Sayyid Naqshbandi", "Naghshbandi"),
         option("saber", "Saber", "Mustafa Saber", "Saber"),
         option("sharif_doman", "Sharif Doman", "Damasco / Sham", "Sharif-Doman"),
