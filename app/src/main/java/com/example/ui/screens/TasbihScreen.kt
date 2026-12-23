@@ -128,7 +128,6 @@ fun TasbihScreen(
     ) {
         item {
             Spacer(modifier = Modifier.height(4.dp))
-            // Presets Horizontal Carousel
             Text(
                 text = "Selecione o Dhikr",
                 style = MaterialTheme.typography.labelLarge,
@@ -164,7 +163,6 @@ fun TasbihScreen(
             }
         }
 
-        // Active Dhikr info Card
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -204,7 +202,6 @@ fun TasbihScreen(
             }
         }
 
-        // Target count selector
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -226,15 +223,15 @@ fun TasbihScreen(
                             .padding(horizontal = 4.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable { onSetTarget(t) },
-                        color = if (isSelected) IslamicGold else MaterialTheme.colorScheme.surfaceVariant,
+                        color = if (isSelected) IslamicEmeraldPrimary else MaterialTheme.colorScheme.surfaceVariant,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, if (isSelected) IslamicGoldLight else MaterialTheme.colorScheme.outline)
+                        border = BorderStroke(1.dp, if (isSelected) IslamicEmeraldLight else MaterialTheme.colorScheme.outline)
                     ) {
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (isSelected) Color(0xFF121212) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
@@ -242,7 +239,6 @@ fun TasbihScreen(
             }
         }
 
-        // Large Interactive Tap Counter
         item {
             Box(
                 modifier = Modifier
@@ -250,20 +246,17 @@ fun TasbihScreen(
                     .padding(8.dp),
                 contentAlignment = Alignment.Center
             ) {
-                // Background Circular Progress Canvas
                 val trackColor = MaterialTheme.colorScheme.surfaceVariant
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val strokeWidth = 14.dp.toPx()
-                    // Track
                     drawCircle(
                         color = trackColor,
                         style = Stroke(width = strokeWidth)
                     )
-                    // Progress arc
                     if (targetCount > 0 && animatedProgress > 0f) {
                         drawArc(
                             brush = Brush.sweepGradient(
-                                listOf(IslamicGoldLight, IslamicGold, IslamicGoldLight)
+                                listOf(IslamicEmeraldLight, IslamicEmeraldPrimary, IslamicEmeraldLight)
                             ),
                             startAngle = -90f,
                             sweepAngle = animatedProgress * 360f,
@@ -273,7 +266,6 @@ fun TasbihScreen(
                     }
                 }
 
-                // Inner Tap Target Button
                 Surface(
                     modifier = Modifier
                         .size(190.dp)
@@ -287,7 +279,7 @@ fun TasbihScreen(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surface,
                     shadowElevation = 8.dp,
-                    border = BorderStroke(2.dp, IslamicGold.copy(alpha = 0.35f))
+                    border = BorderStroke(2.dp, IslamicEmeraldPrimary.copy(alpha = 0.35f))
                 ) {
                     Column(
                         modifier = Modifier.fillMaxSize(),
@@ -318,7 +310,6 @@ fun TasbihScreen(
             }
         }
 
-        // Controls bar (Reset, Total stats)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -350,7 +341,6 @@ fun TasbihScreen(
             }
         }
 
-        // History Section
         item {
             SectionHeader(
                 title = "Histórico de Tasbih",
