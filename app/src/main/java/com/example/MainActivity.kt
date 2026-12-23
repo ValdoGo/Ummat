@@ -150,24 +150,26 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        // Floating theme toggle (top-right)
-                        Surface(
-                            onClick = { viewModel.toggleDarkMode() },
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surface,
-                            shadowElevation = 4.dp,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(12.dp)
-                                .testTag("theme_toggle_button")
-                        ) {
-                            IconButton(onClick = { viewModel.toggleDarkMode() }) {
-                                Icon(
-                                    imageVector = if (uiState.isDarkMode) Icons.Default.LightMode else Icons.Default.DarkMode,
-                                    contentDescription = if (uiState.isDarkMode) "Modo claro" else "Modo escuro",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(22.dp)
-                                )
+                        // Floating theme toggle (só no ecrã de configurações)
+                        if (uiState.selectedTab == NavTab.SETTINGS) {
+                            Surface(
+                                onClick = { viewModel.toggleDarkMode() },
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surface,
+                                shadowElevation = 4.dp,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(12.dp)
+                                    .testTag("theme_toggle_button")
+                            ) {
+                                IconButton(onClick = { viewModel.toggleDarkMode() }) {
+                                    Icon(
+                                        imageVector = if (uiState.isDarkMode) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                        contentDescription = if (uiState.isDarkMode) "Modo claro" else "Modo escuro",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
                             }
                         }
 

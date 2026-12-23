@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -83,8 +86,9 @@ fun EsmeraldaBottomBar(
         label = "nav_index"
     )
 
+    Column(modifier = modifier.fillMaxWidth()) {
     BoxWithConstraints(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .height(88.dp)
     ) {
@@ -210,5 +214,13 @@ fun EsmeraldaBottomBar(
                 modifier = Modifier.size(26.dp)
             )
         }
+    }
+    // Espaço dos botões/gestos de navegação do Android
+    Spacer(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(surface)
+            .windowInsetsBottomHeight(WindowInsets.navigationBars)
+    )
     }
 }
