@@ -305,7 +305,8 @@ fun PrayerTimesScreen(
                                 },
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface                            )
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                             Text(
                                 text = when (lang) {
                                     AppLanguage.PORTUGUESE -> "Toca o áudio e envia notificação de alerta imediata"
