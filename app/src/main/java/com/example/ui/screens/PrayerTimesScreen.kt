@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -17,7 +18,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -28,11 +35,17 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.PrayerTimesData
 import com.example.data.repository.CityLocation
 import com.example.ui.theme.IslamicEmeraldPrimary
+import com.example.util.AdhanOfflineManager
 import com.example.util.AppLanguage
+import com.example.util.PrayerCalculator
 import com.example.util.TranslationHelper
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+private val HeroTop = Color(0xFF12906A)
+private val HeroBottom = Color(0xFF053B2E)
+private val HeroGold = Color(0xFFF2CC74)
 
 data class PrayerRowItem(
     val id: String,
@@ -44,6 +57,76 @@ data class PrayerRowItem(
     val icon: ImageVector,
     val isPrimary: Boolean = true
 )
+
+/** Parte já passada do intervalo entre a salah anterior e a próxima (0 a 1). */
+private fun elapsedFraction(previous: String, next: String, remaining: String): Float {
+    val from = PrayerCalculator.parse(previous) ?: return 0f
+    val to = PrayerCalculator.parse(next) ?: return 0f
+    val match = Regex("""(\d+)h (\d+)min""").find(remaining) ?: return 0f
+    val left = match.groupValues[1].toInt() * 60 + match.groupValues[2].toInt()
+    val total = (to - from + 1440) % 1440
+    if (total == 0) return 0f
+    return (1f - left.toFloat() / total).coerceIn(0f, 1f)
+}
+
+@Composable
+private fun NextPrayerHero(
+    label: String,
+    name: String,
+    arabicName: String,
+    time: String,
+    countdown: String,
+    place: String,
+    icon: ImageVector,
+    fraction: Float
+) {
+    val shape = RoundedCornerShape(28.dp)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .shadow(14.dp, shape, spotColor = HeroTop)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(HeroTop, HeroBottom)))
+            .testTag("next_prayer_hero")
+    ) {
+        // Círculos decorativos ao fundo
+        Canvas(Modifier.matchParentSize()) {
+            drawCircle(Color.White.copy(alpha = 0.06f), radius = size.width * 0.38f, center = Offset(size.width * 0.95f, 0f))
+            drawCircle(Color.White.copy(alpha = 0.04f), radius = size.width * 0.30f, center = Offset(0f, size.height))
+        }
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 20.dp, horizontal = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(place, color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(14.dp))
+            Box(Modifier.size(216.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val width = 9.dp.toPx()
+                    val arcSize = Size(size.width - width, size.height - width)
+                    val topLeft = Offset(width / 2, width / 2)
+                    drawArc(Color.White.copy(alpha = 0.15f), -90f, 360f, false, topLeft, arcSize, style = Stroke(width))
+                    drawArc(HeroGold, -90f, 360f * fraction, false, topLeft, arcSize, style = Stroke(width, cap = StrokeCap.Round))
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(icon, null, tint = HeroGold, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.height(2.dp))
+                    Text(label, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                    Text(name, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Text(arabicName, color = HeroGold, fontSize = 16.sp)
+                    Text(time, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Surface(color = Color.White.copy(alpha = 0.14f), shape = CircleShape) {
+                Text(
+                    countdown, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+                )
+            }
+        }
+    }
+}
 
 @Composable
 fun PrayerTimesScreen(
@@ -60,6 +143,7 @@ fun PrayerTimesScreen(
     val times = prayerData?.prayer_times
     val nextPrayer = prayerData?.current_status?.next_prayer?.lowercase() ?: "fajr"
     val timeRemaining = prayerData?.current_status?.time_until_next ?: "..."
+    val download by AdhanOfflineManager.progress.collectAsState()
 
     var editingPrayer by remember { mutableStateOf<PrayerRowItem?>(null) }
     var editedTimeText by remember { mutableStateOf("") }
@@ -82,12 +166,26 @@ fun PrayerTimesScreen(
         PrayerRowItem("isha", "العشاء", TranslationHelper.translatePrayerName("Isha", lang), "Night Prayer", rawIsha, customOverrides.containsKey("isha"), Icons.Default.Nightlight, true)
     )
 
-    val nextTime = when (nextPrayer) {
-        "fajr" -> rawFajr; "dhuhr" -> rawDhuhr; "asr" -> rawAsr
-        "maghrib" -> rawMaghrib; "isha" -> rawIsha; else -> rawDhuhr
-    }
+    val salah = prayerList.filter { it.isPrimary }
+    val nextIndex = salah.indexOfFirst { it.id == nextPrayer }.coerceAtLeast(0)
+    val next = salah[nextIndex]
+    val previous = salah[(nextIndex + salah.size - 1) % salah.size]
     val dateStr = SimpleDateFormat("d MMM", Locale("pt")).format(Date())
-    val localizedNext = TranslationHelper.translatePrayerName(nextPrayer, lang).replaceFirstChar { it.uppercase() }
+    val localizedNext = next.displayName.replaceFirstChar { it.uppercase() }
+    val nextLabel = when (lang) {
+        AppLanguage.ENGLISH -> "Next prayer"
+        AppLanguage.FRENCH -> "Prochaine prière"
+        AppLanguage.SPANISH -> "Próxima oración"
+        AppLanguage.ARABIC -> "الصلاة القادمة"
+        else -> "Próxima oração"
+    }
+    val countdown = when (lang) {
+        AppLanguage.ENGLISH -> "in $timeRemaining"
+        AppLanguage.FRENCH -> "dans $timeRemaining"
+        AppLanguage.SPANISH -> "en $timeRemaining"
+        AppLanguage.ARABIC -> "بعد $timeRemaining"
+        else -> "faltam $timeRemaining"
+    }
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
 
@@ -139,35 +237,35 @@ fun PrayerTimesScreen(
         }
 
         item {
-            Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
-                Box(
-                    Modifier.size(200.dp).clip(CircleShape).background(primary),
-                    contentAlignment = Alignment.Center
+            NextPrayerHero(
+                label = nextLabel,
+                name = localizedNext,
+                arabicName = next.arabicName,
+                time = next.time,
+                countdown = countdown,
+                place = "${city.name} · $dateStr",
+                icon = next.icon,
+                fraction = elapsedFraction(previous.time, next.time, timeRemaining)
+            )
+        }
+
+        if (download.done < download.total) {
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().clickable { AdhanOfflineManager.downloadAll(context) },
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("${city.name} · $dateStr", color = onPrimary.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        Spacer(Modifier.height(4.dp))
+                    Column(Modifier.padding(14.dp)) {
                         Text(
-                            when (lang) {
-                                AppLanguage.ENGLISH -> "Next prayer"
-                                AppLanguage.FRENCH -> "Prochaine prière"
-                                AppLanguage.SPANISH -> "Próxima oración"
-                                AppLanguage.ARABIC -> "الصلاة القادمة"
-                                else -> "Próxima oração"
-                            },
-                            color = onPrimary.copy(alpha = 0.9f), fontSize = 13.sp
+                            if (download.running) "A descarregar adhans: ${download.done}/${download.total}"
+                            else "Adhans offline: ${download.done}/${download.total}. Toque para tentar de novo",
+                            style = MaterialTheme.typography.bodySmall
                         )
-                        Text(localizedNext, color = onPrimary, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-                        Text(nextTime, color = onPrimary, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            when (lang) {
-                                AppLanguage.ENGLISH -> "in $timeRemaining"
-                                AppLanguage.FRENCH -> "dans $timeRemaining"
-                                AppLanguage.SPANISH -> "en $timeRemaining"
-                                AppLanguage.ARABIC -> "بعد $timeRemaining"
-                                else -> "faltam $timeRemaining"
-                            },
-                            color = onPrimary.copy(alpha = 0.9f), fontSize = 13.sp
+                        Spacer(Modifier.height(8.dp))
+                        LinearProgressIndicator(
+                            progress = { download.done.toFloat() / download.total },
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
@@ -224,36 +322,51 @@ fun PrayerTimesScreen(
 
         items(prayerList, key = { it.id }) { item ->
             val isNext = item.id == nextPrayer
-            Surface(
-                modifier = Modifier.fillMaxWidth().clickable {
-                    editingPrayer = item
-                    editedTimeText = item.time
-                },
-                shape = RoundedCornerShape(16.dp),
-                color = if (isNext) primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
-                border = if (isNext) BorderStroke(1.5.dp, primary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
-                shadowElevation = if (isNext) 2.dp else 0.dp
+            val shape = RoundedCornerShape(if (isNext) 20.dp else 16.dp)
+            val content = if (isNext) Color.White else MaterialTheme.colorScheme.onSurface
+            val background = if (isNext) {
+                Brush.horizontalGradient(listOf(HeroTop, HeroBottom))
+            } else {
+                Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surface))
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .shadow(if (isNext) 10.dp else 0.dp, shape, spotColor = HeroTop)
+                    .clip(shape)
+                    .background(background)
+                    .clickable {
+                        editingPrayer = item
+                        editedTimeText = item.time
+                    }
+                    .padding(horizontal = 16.dp, vertical = if (isNext) 18.dp else 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(item.icon, null, tint = if (isNext) primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text(item.displayName, fontWeight = if (isNext) FontWeight.Bold else FontWeight.SemiBold, color = if (isNext) primary else MaterialTheme.colorScheme.onSurface)
-                            if (item.isCustom) {
-                                Text("Personalizado", fontSize = 11.sp, color = primary)
-                            }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(if (isNext) HeroGold else primary.copy(alpha = 0.10f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(item.icon, null, tint = if (isNext) HeroBottom else primary, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(item.displayName, fontWeight = if (isNext) FontWeight.Bold else FontWeight.SemiBold, color = content, fontSize = if (isNext) 18.sp else 16.sp)
+                        if (isNext) {
+                            Text(countdown, fontSize = 12.sp, color = HeroGold, fontWeight = FontWeight.SemiBold)
+                        } else if (item.isCustom) {
+                            Text("Personalizado", fontSize = 11.sp, color = primary)
                         }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(item.time, fontWeight = FontWeight.Bold, color = if (isNext) primary else MaterialTheme.colorScheme.onSurface)
-                        Spacer(Modifier.width(8.dp))
-                        Icon(Icons.Default.Edit, "Editar", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(item.time, fontWeight = FontWeight.Bold, color = content, fontSize = if (isNext) 22.sp else 16.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Icon(Icons.Default.Edit, "Editar", tint = content.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
                 }
             }
         }

@@ -6,45 +6,72 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.res.AssetFileDescriptor
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import com.example.MainActivity
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.TimeZone
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class AdhanReciterOption(
     val id: String,
     val name: String,
     val origin: String,
-    /** Asset path relative to assets/, e.g. adhans/adhan1.mp3 */
-    val assetPath: String
+    val remoteUrl: String,
+    val localFileName: String
 ) {
-    /** Compat: old UI used audioUrl — agora offline via assetPath */
-    val audioUrl: String get() = "asset:///$assetPath"
-    val localFileName: String get() = assetPath.substringAfterLast('/')
+    /** Ficheiro guardado, se já existir; senão o endereço online. */
+    val audioUrl: String
+        get() = AdhanOfflineManager.directory
+            ?.let { File(it, localFileName) }
+            ?.takeIf { it.exists() }
+            ?.absolutePath ?: remoteUrl
+
+    val assetPath: String get() = localFileName
 }
 
 object AdhanAudioData {
-    /**
-     * Áudios embutidos no APK (assets/adhans/).
-     * adhan1 = ficheiro 8e9025f379f2 (default)
-     */
-    val options = listOf(
-        AdhanReciterOption("adhan1", "Adhan 1", "Offline", "adhans/adhan1.mp3"),
-        AdhanReciterOption("adhan2", "Adhan 2", "Offline", "adhans/adhan2.mp3"),
-        AdhanReciterOption("adhan3", "Adhan 3", "Offline", "adhans/adhan3.mp3"),
-        AdhanReciterOption("adhan4", "Adhan 4", "Offline", "adhans/adhan4.mp3"),
-        AdhanReciterOption("adhan5", "Adhan 5", "Offline", "adhans/adhan5.mp3"),
-        AdhanReciterOption("adhan6", "Adhan 6", "Offline", "adhans/adhan6.mp3"),
-        AdhanReciterOption("adhan7", "Adhan 7", "Offline", "adhans/adhan7.mp3"),
-        AdhanReciterOption("adhan8", "Adhan 8", "Offline", "adhans/adhan8.mp3"),
-        AdhanReciterOption("adhan9", "Adhan 9", "Offline", "adhans/adhan9.mp3"),
-        AdhanReciterOption("adhan10", "Adhan 10", "Offline", "adhans/adhan10.mp3"),
-        AdhanReciterOption("adhan11", "Adhan 11", "Offline", "adhans/adhan11.mp3"),
-        AdhanReciterOption("adhan12", "Adhan 12", "Offline", "adhans/adhan12.mp3"),
-        AdhanReciterOption("adhan13", "Adhan 13", "Offline", "adhans/adhan13.mp3")
-    )
+    private const val BASE = "https://praytimes.org/audio/sunni"
 
+    private fun option(id: String, name: String, origin: String, remote: String) =
+        AdhanReciterOption(id, name, origin, "$BASE/$remote.mp3", "$id.mp3")
+
+    /** "adhan1" é o id por defeito guardado pela app; corresponde a Mecca. */
     const val DEFAULT_ID = "adhan1"
+
+    val options = listOf(
+        option(DEFAULT_ID, "Adhan Mecca", "Al-Masjid Al-Haram", "Adhan-Makkah"),
+        option("adhan_madinah", "Adhan Madinah", "Al-Masjid An-Nabawi", "Adhan-Madinah"),
+        option("adhan_alaqsa", "Adhan Al-Aqsa", "Jerusalém / Al-Quds", "Adhan-Alaqsa"),
+        option("adhan_egypt", "Adhan Egypt", "Cairo / Al-Azhar", "Adhan-Egypt"),
+        option("adhan_halab", "Adhan Halab", "Aleppo / Sham", "Adhan-Halab"),
+        option("abdul_basit", "Abdul Basit", "Egito / Clássico", "Abdul-Basit"),
+        option("abdul_ghaffar", "Abdul Ghaffar", "Makkah / Tradicional", "Abdul-Ghaffar"),
+        option("abdul_hakam", "Abdul Hakam", "Egito / Melódico", "Abdul-Hakam"),
+        option("al_hussaini", "Al-Hussaini", "Egito / Clássico", "Al-Hussaini"),
+        option("bakir_bash", "Bakir Bash", "Turquia / Otomano", "Bakir-Bash"),
+        option("hafez", "Hafez", "Turquia / Istambul", "Hafez"),
+        option("hafiz_murad", "Hafiz Murad", "Turquia / Melódico", "Hafiz-Murad"),
+        option("minshawi", "Minshawi", "Muhammad Siddiq Al-Minshawi", "Menshawi"),
+        option("naghshbandi", "Naghshbandi", "Sayyid Naqshbandi", "Naghshbandi"),
+        option("saber", "Saber", "Mustafa Saber", "Saber"),
+        option("sharif_doman", "Sharif Doman", "Damasco / Sham", "Sharif-Doman"),
+        option("yusuf_islam", "Yusuf Islam", "Cat Stevens / UK", "Yusuf-Islam")
+    )
 
     fun getOptionById(id: String): AdhanReciterOption {
         return options.firstOrNull {
@@ -52,32 +79,119 @@ object AdhanAudioData {
         } ?: options.first()
     }
 
+    /** Abre o áudio guardado: a voz escolhida ou, se faltar, outra já descarregada. */
     fun openAsset(context: Context, option: AdhanReciterOption): AssetFileDescriptor? {
+        val file = (listOf(option) + options)
+            .map { AdhanOfflineManager.file(context, it) }
+            .firstOrNull { it.exists() } ?: return null
         return try {
-            context.assets.openFd(option.assetPath)
+            AssetFileDescriptor(
+                ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY), 0, file.length()
+            )
         } catch (e: Exception) {
-            Log.e("AdhanAudioData", "Asset em falta: ${option.assetPath}", e)
+            Log.e("AdhanAudioData", "Não foi possível abrir ${file.name}", e)
             null
-        }
-    }
-
-    fun isAssetAvailable(context: Context, option: AdhanReciterOption): Boolean {
-        return try {
-            context.assets.openFd(option.assetPath).use { true }
-        } catch (_: Exception) {
-            false
         }
     }
 }
 
+data class AdhanDownload(val done: Int, val total: Int, val running: Boolean)
+
 object AdhanOfflineManager {
-    fun prefetchSelectedAndAllAdhans(context: Context) {
-        Log.d("AdhanOfflineManager", "Adhans offline via assets (sem download)")
+    private const val TAG = "AdhanOfflineManager"
+
+    @Volatile
+    var directory: File? = null
+        private set
+
+    private val _progress = MutableStateFlow(AdhanDownload(0, AdhanAudioData.options.size, false))
+    val progress: StateFlow<AdhanDownload> = _progress.asStateFlow()
+
+    private val running = AtomicBoolean(false)
+    private var watching = false
+
+    fun file(context: Context, option: AdhanReciterOption): File {
+        val dir = File(context.filesDir, "adhans").apply { mkdirs() }
+        directory = dir
+        return File(dir, option.localFileName)
     }
 
-    /** Compat: já não descarrega — áudio está no APK */
-    suspend fun downloadAdhan(context: Context, option: AdhanReciterOption): Boolean {
-        return AdhanAudioData.isAssetAvailable(context, option)
+    /** Fica à espera de internet (dados ou Wi-Fi) e descarrega o que faltar. */
+    @Synchronized
+    fun prefetchSelectedAndAllAdhans(context: Context) {
+        val app = context.applicationContext
+        publish(app, running.get())
+        if (watching) return
+        val connectivity = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        try {
+            connectivity.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) = downloadAll(app)
+            })
+            watching = true
+        } catch (e: Exception) {
+            Log.w(TAG, "Não foi possível vigiar a ligação", e)
+            downloadAll(app)
+        }
+    }
+
+    fun downloadAll(context: Context) {
+        val app = context.applicationContext
+        if (!running.compareAndSet(false, true)) return
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                publish(app, true)
+                val selected = AdhanAudioData.getOptionById(
+                    app.getSharedPreferences(AdhanAlarmScheduler.PREFS_NAME, Context.MODE_PRIVATE)
+                        .getString("adhan_sound", AdhanAudioData.DEFAULT_ID) ?: AdhanAudioData.DEFAULT_ID
+                )
+                for (option in (listOf(selected) + AdhanAudioData.options).distinct()) {
+                    fetch(app, option)
+                    publish(app, true)
+                }
+            } finally {
+                running.set(false)
+                publish(app, false)
+            }
+        }
+    }
+
+    suspend fun downloadAdhan(context: Context, option: AdhanReciterOption): Boolean =
+        withContext(Dispatchers.IO) {
+            fetch(context.applicationContext, option).also { publish(context, running.get()) }
+        }
+
+    private fun publish(context: Context, isRunning: Boolean) {
+        val done = AdhanAudioData.options.count { file(context, it).exists() }
+        _progress.value = AdhanDownload(done, AdhanAudioData.options.size, isRunning)
+    }
+
+    /** Só dá o nome final ao ficheiro quando o download chega completo. */
+    @Synchronized
+    private fun fetch(context: Context, option: AdhanReciterOption): Boolean {
+        val target = file(context, option)
+        if (target.exists()) return true
+        val temp = File(target.parentFile, "${target.name}.tmp")
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = URL(option.remoteUrl).openConnection() as HttpURLConnection
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 25_000
+            if (connection.responseCode != 200) return false
+            if (connection.contentType?.startsWith("text") == true) return false
+            val expected = connection.contentLength.toLong()
+            connection.inputStream.use { input -> temp.outputStream().use { input.copyTo(it) } }
+            val complete = temp.length() > 5000 && (expected <= 0 || temp.length() == expected)
+            complete && temp.renameTo(target)
+        } catch (e: Exception) {
+            Log.w(TAG, "Falha ao descarregar ${option.name}", e)
+            false
+        } finally {
+            connection?.disconnect()
+            temp.delete()
+        }
     }
 }
 
