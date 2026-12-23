@@ -1,24 +1,26 @@
-name: APK
-
+name: verificar
 on:
   push:
-  pull_request:
-  workflow_dispatch:
-
+    branches: [verificar-home]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
+        with: {distribution: temurin, java-version: 17}
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 9.3.1
-      - run: gradle testDebugUnitTest assembleDebug --no-configuration-cache --stacktrace
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ummah-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+        with: {gradle-version: 9.3.1}
+      - name: Links dos adhans
+        run: |
+          mkdir -p shots
+          for n in $(grep -oP 'option\([^\n]*"\K[A-Za-z-]+(?="\),?$)' app/src/main/java/com/example/util/AdhanManager.kt); do
+            echo "$n $(curl -sL -o /tmp/a -w '%{http_code} %{content_type} %{size_download}' https://praytimes.org/audio/sunni/$n.mp3)"
+          done | tee shots/links.txt
+      - run: gradle testDebugUnitTest assembleDebug -Proborazzi.test.record=true --no-configuration-cache
+      - if: always()
+        run: |
+          git config user.name ci && git config user.email ci@localhost
+          git add -f shots && git commit -m shots && git push
