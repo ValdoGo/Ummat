@@ -37,6 +37,8 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -51,13 +53,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,6 +80,9 @@ import com.example.ui.theme.IslamicGoldLight
 import com.example.ui.theme.MyApplicationTheme
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
+import com.example.util.AdhanNotifications
+import com.example.util.AdhanService
+import com.example.util.AdhanState
 
 class MainActivity : ComponentActivity() {
 
@@ -87,14 +95,28 @@ class MainActivity : ComponentActivity() {
         setContent {
             val uiState by viewModel.uiState.collectAsState()
 
-            // Request Notification Permission on Android 13+ (Tiramisu)
-            val notificationPermissionLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.RequestPermission()
-            ) { /* granted -> notifications enabled */ }
+            // Notificações (para o adhan) e localização (para as horas certas de salah)
+            val permissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestMultiplePermissions()
+            ) { viewModel.autoDetectUserLocation() }
 
             LaunchedEffect(Unit) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                val permissions = buildList {
+                    add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                    add(Manifest.permission.ACCESS_FINE_LOCATION)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        add(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+                permissionLauncher.launch(permissions.toTypedArray())
+            }
+
+            // Ícones da barra de estado escuros no modo claro
+            val view = LocalView.current
+            SideEffect {
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !uiState.isDarkMode
+                    isAppearanceLightNavigationBars = !uiState.isDarkMode
                 }
             }
 
@@ -382,6 +404,22 @@ class MainActivity : ComponentActivity() {
                                     onBack = { viewModel.selectTab(NavTab.PRAYER) }
                                 )
                             }
+                        }
+
+                        // Adhan a tocar: abrir a app permite parar
+                        val activeAdhan by AdhanState.active.collectAsState()
+                        activeAdhan?.let { adhan ->
+                            AlertDialog(
+                                onDismissRequest = {},
+                                icon = { Icon(Icons.Default.Mosque, contentDescription = null) },
+                                title = { Text(AdhanNotifications.title(this@MainActivity, adhan.prayerKey)) },
+                                text = { Text("Horário: ${adhan.prayerTime}") },
+                                confirmButton = {
+                                    Button(onClick = { AdhanService.stop(this@MainActivity) }) {
+                                        Text("Parar Adhan")
+                                    }
+                                }
+                            )
                         }
 
                         // City Selector Dialog

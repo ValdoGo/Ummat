@@ -208,7 +208,7 @@ fun PrayerTimesScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFF1E1E1E)
+                    containerColor = MaterialTheme.colorScheme.surface
                 ),
                 shape = RoundedCornerShape(20.dp),
                 border = BorderStroke(1.5.dp, IslamicGold.copy(alpha = 0.5f)),
@@ -224,7 +224,7 @@ fun PrayerTimesScreen(
                         text = if (lang == AppLanguage.ENGLISH) "NEXT PRAYER" else if (lang == AppLanguage.FRENCH) "PROCHAINE PRIÈRE" else if (lang == AppLanguage.SPANISH) "PRÓXIMA ORACIÓN" else if (lang == AppLanguage.ARABIC) "الصلاة القادمة" else "PRÓXIMA ORAÇÃO",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = IslamicGoldLight,
+                        color = MaterialTheme.colorScheme.primary,
                         letterSpacing = 1.5.sp
                     )
 
@@ -234,7 +234,7 @@ fun PrayerTimesScreen(
                         text = localizedNextPrayer.replaceFirstChar { it.uppercase() },
                         fontSize = 32.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     Spacer(modifier = Modifier.height(4.dp))
@@ -243,7 +243,7 @@ fun PrayerTimesScreen(
                         text = if (lang == AppLanguage.ENGLISH) "Time remaining: $timeRemaining" else if (lang == AppLanguage.FRENCH) "Temps restant : $timeRemaining" else if (lang == AppLanguage.SPANISH) "Tiempo restante: $timeRemaining" else if (lang == AppLanguage.ARABIC) "الوقت المتبقي: $timeRemaining" else "Tempo restante: $timeRemaining",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = IslamicGoldLight
+                        color = MaterialTheme.colorScheme.primary
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -251,7 +251,7 @@ fun PrayerTimesScreen(
                     Text(
                         text = "Método: Muslim World League (Liga Mundial Islâmica)",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF94A3B8),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -265,7 +265,7 @@ fun PrayerTimesScreen(
                     .fillMaxWidth()
                     .padding(vertical = 4.dp),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B).copy(alpha = 0.6f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
                 border = BorderStroke(1.dp, IslamicGold.copy(alpha = 0.35f))
             ) {
                 Row(
@@ -289,7 +289,7 @@ fun PrayerTimesScreen(
                             Icon(
                                 imageVector = Icons.Default.NotificationsActive,
                                 contentDescription = "Testar Adhan",
-                                tint = IslamicGoldLight,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -305,8 +305,7 @@ fun PrayerTimesScreen(
                                 },
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
+                                color = MaterialTheme.colorScheme.onSurface                            )
                             Text(
                                 text = when (lang) {
                                     AppLanguage.PORTUGUESE -> "Toca o áudio e envia notificação de alerta imediata"
@@ -316,7 +315,7 @@ fun PrayerTimesScreen(
                                     AppLanguage.ARABIC -> "تشغيل صوت الأذان وإرسال إشعار التنبيه الفوري"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF94A3B8)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }

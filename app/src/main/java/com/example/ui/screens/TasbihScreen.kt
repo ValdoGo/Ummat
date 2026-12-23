@@ -226,15 +226,15 @@ fun TasbihScreen(
                             .padding(horizontal = 4.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable { onSetTarget(t) },
-                        color = if (isSelected) IslamicGold else Color(0xFF262626),
+                        color = if (isSelected) IslamicGold else MaterialTheme.colorScheme.surfaceVariant,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, if (isSelected) IslamicGoldLight else Color(0xFF383838))
+                        border = BorderStroke(1.dp, if (isSelected) IslamicGoldLight else MaterialTheme.colorScheme.outline)
                     ) {
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (isSelected) Color(0xFF121212) else Color(0xFF94A3B8),
+                            color = if (isSelected) Color(0xFF121212) else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
@@ -251,11 +251,12 @@ fun TasbihScreen(
                 contentAlignment = Alignment.Center
             ) {
                 // Background Circular Progress Canvas
+                val trackColor = MaterialTheme.colorScheme.surfaceVariant
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val strokeWidth = 14.dp.toPx()
                     // Track
                     drawCircle(
-                        color = Color(0xFF2A2A2A),
+                        color = trackColor,
                         style = Stroke(width = strokeWidth)
                     )
                     // Progress arc
@@ -284,7 +285,7 @@ fun TasbihScreen(
                         )
                         .testTag("tasbih_tap_button"),
                     shape = CircleShape,
-                    color = Color(0xFF1E1E1E),
+                    color = MaterialTheme.colorScheme.surface,
                     shadowElevation = 8.dp,
                     border = BorderStroke(2.dp, IslamicGold.copy(alpha = 0.35f))
                 ) {
@@ -297,7 +298,7 @@ fun TasbihScreen(
                             text = "$currentCount",
                             fontSize = 48.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = IslamicGoldLight
+                            color = MaterialTheme.colorScheme.primary
                         )
                         if (targetCount > 0) {
                             Text(

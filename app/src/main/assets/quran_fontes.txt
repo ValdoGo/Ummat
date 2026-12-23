@@ -1,0 +1,4 @@
+Texto árabe e transliteração: quran-json 3.1.2 (https://github.com/risan/quran-json), CC BY-SA 4.0;
+texto uthmani da Noble Qur'an Encyclopedia (quranenc.com), transliteração de tanzil.net.
+Tradução portuguesa: Samir El-Hayek, via Tanzil (https://tanzil.net/trans/), pacote @ghoran/translation.
+As traduções do Tanzil destinam-se a uso não comercial.

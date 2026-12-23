@@ -1,6 +1,8 @@
 package com.example.ui
 
 import android.app.Application
+import android.media.AudioAttributes
+import android.os.VibrationAttributes
 import android.content.Context
 import android.os.Build
 import android.os.VibrationEffect
@@ -45,6 +47,13 @@ import com.example.util.LocationHelper
 import com.example.util.AdhanOfflineManager
 import com.example.util.AdhanAlarmScheduler
 import com.example.util.AdhanAudioData
+import com.example.util.AdhanService
+import com.example.util.PrayerCalculator
+import com.example.data.model.CurrentPrayerStatus
+import com.example.data.model.PrayerTimesMap
+import java.util.Calendar
+import java.util.TimeZone
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -194,7 +203,7 @@ data class IslamicUiState(
 class IslamicViewModel(application: Application) : AndroidViewModel(application) {
 
     private val database = AppDatabase.getDatabase(application)
-    private val repository = IslamicRepository(database)
+    private val repository = IslamicRepository(database, application)
     val audioPlayer = AudioPlayerManager(application)
 
     val popularCities = repository.popularCities
@@ -232,6 +241,12 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         loadInitialData()
         autoDetectUserLocation()
         AdhanOfflineManager.prefetchSelectedAndAllAdhans(getApplication())
+        viewModelScope.launch {
+            while (true) {
+                delay(30_000)
+                refreshPrayerTimes()
+            }
+        }
     }
 
     private fun loadSavedPreferences() {
@@ -250,24 +265,45 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
                     selectedLanguage = lang,
                     isAdhanEnabled = isAdhan,
                     adhanAdvanceMinutes = advanceMins,
-                    adhanSound = adhanSoundKey
+                    adhanSound = adhanSoundKey,
+                    selectedCity = savedCity(prefs) ?: LocationHelper.fromTimezone(),
+                    calculationMethod = prefs.getString("calc_method", null) ?: it.calculationMethod,
+                    madhab = prefs.getString("madhab", null) ?: it.madhab,
+                    customPrayerOverrides = PrayerCalculator.KEYS.mapNotNull { key ->
+                        prefs.getString("override_$key", null)?.let { time -> key to time }
+                    }.toMap()
                 )
             }
         } catch (_: Exception) {}
     }
 
-    private fun autoDetectUserLocation() {
+    private fun prefs() =
+        getApplication<Application>().getSharedPreferences("ummah_prefs", Context.MODE_PRIVATE)
+
+    private fun savedCity(prefs: android.content.SharedPreferences): CityLocation? {
+        val lat = prefs.getString("loc_lat", null)?.toDoubleOrNull() ?: return null
+        val lng = prefs.getString("loc_lng", null)?.toDoubleOrNull() ?: return null
+        return CityLocation(
+            prefs.getString("loc_name", "") ?: "",
+            prefs.getString("loc_country", "") ?: "",
+            lat, lng,
+            prefs.getString("loc_tz", null) ?: TimeZone.getDefault().id
+        )
+    }
+
+    /** Volta a detetar a localização, a não ser que o utilizador tenha escolhido uma cidade. */
+    fun autoDetectUserLocation() {
+        if (prefs().getBoolean("loc_manual", false)) return
         viewModelScope.launch {
             try {
-                val detected = LocationHelper.autoDetectLocation(getApplication())
-                _uiState.update { 
-                    it.copy(
-                        selectedCity = detected,
-                        calculationMethod = "MuslimWorldLeague"
-                    ) 
-                }
+                val detected = LocationHelper.detectFromDevice(getApplication())
+                    ?: savedCity(prefs())
+                    ?: LocationHelper.fromTimezone()
+                _uiState.update { it.copy(selectedCity = detected) }
                 fetchPrayerTimes()
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                android.util.Log.w("IslamicViewModel", "Localização indisponível", e)
+            }
         }
     }
 
@@ -309,61 +345,83 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
     // --- PRAYER TIMES ---
     fun selectCity(city: CityLocation) {
         _uiState.update { it.copy(selectedCity = city, showCityDialog = false) }
+        prefs().edit().putBoolean("loc_manual", true).apply()
         fetchPrayerTimes()
     }
 
     fun selectCalculationMethod(method: String, madhab: String) {
         _uiState.update { it.copy(calculationMethod = method, madhab = madhab, showMethodDialog = false) }
+        prefs().edit().putString("calc_method", method).putString("madhab", madhab).apply()
         fetchPrayerTimes()
     }
 
     fun updateCustomPrayerTime(prayerKey: String, newTime: String) {
+        val key = prayerKey.lowercase()
+        val time = PrayerCalculator.parse(newTime)?.let { PrayerCalculator.format(it) }
         _uiState.update {
             val overrides = it.customPrayerOverrides.toMutableMap()
-            overrides[prayerKey.lowercase()] = newTime.trim()
+            // Texto vazio ou inválido volta à hora calculada
+            if (time == null) overrides.remove(key) else overrides[key] = time
             it.copy(customPrayerOverrides = overrides)
         }
-        rescheduleAdhanAlarms()
+        prefs().edit().apply {
+            if (time == null) remove("override_$key") else putString("override_$key", time)
+        }.apply()
+        fetchPrayerTimes()
     }
 
     fun rescheduleAdhanAlarms() {
-        val state = _uiState.value
-        val times = state.prayerTimes?.prayer_times ?: return
-        val overrides = state.customPrayerOverrides
-
-        val prayerMap = mapOf(
-            "imsak" to (overrides["imsak"] ?: times.imsak ?: "04:30"),
-            "fajr" to (overrides["fajr"] ?: times.fajr ?: "05:00"),
-            "sunrise" to (overrides["sunrise"] ?: times.sunrise ?: "06:15"),
-            "dhuhr" to (overrides["dhuhr"] ?: times.dhuhr ?: "12:30"),
-            "asr" to (overrides["asr"] ?: times.asr ?: "15:45"),
-            "maghrib" to (overrides["maghrib"] ?: times.maghrib ?: "18:40"),
-            "isha" to (overrides["isha"] ?: times.isha ?: "20:00")
-        )
-
-        AdhanAlarmScheduler.scheduleAlarms(
-            context = getApplication(),
-            prayerTimes = prayerMap,
-            advanceMinutes = state.adhanAdvanceMinutes,
-            selectedAdhanId = state.adhanSound,
-            isAdhanEnabled = state.isAdhanEnabled
-        )
+        AdhanAlarmScheduler.scheduleAlarms(getApplication())
     }
 
     fun fetchPrayerTimes() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isPrayerLoading = true) }
-            val city = _uiState.value.selectedCity
-            val method = "MuslimWorldLeague"
-            val madhab = _uiState.value.madhab
-            val data = repository.getPrayerTimes(
-                lat = city.latitude,
-                lng = city.longitude,
-                method = method,
-                madhab = madhab
+        refreshPrayerTimes()
+        val city = _uiState.value.selectedCity
+        prefs().edit()
+            .putString("loc_name", city.name)
+            .putString("loc_country", city.country)
+            .putString("loc_lat", city.latitude.toString())
+            .putString("loc_lng", city.longitude.toString())
+            .putString("loc_tz", city.timezone)
+            .apply()
+        rescheduleAdhanAlarms()
+    }
+
+    /** Calcula as horas de hoje e a contagem para a próxima salah. */
+    private fun refreshPrayerTimes() {
+        val state = _uiState.value
+        val city = state.selectedCity
+        val tz = TimeZone.getTimeZone(city.timezone)
+        val now = System.currentTimeMillis()
+        val today = Calendar.getInstance(tz)
+        val times = PrayerCalculator.minutesFor(
+            today.get(Calendar.YEAR), today.get(Calendar.MONTH) + 1, today.get(Calendar.DAY_OF_MONTH),
+            city.latitude, city.longitude, tz, state.calculationMethod, state.madhab
+        ).mapValues { PrayerCalculator.format(it.value) }
+
+        val next = PrayerCalculator.SALAH.mapNotNull { key ->
+            PrayerCalculator.nextOccurrence(
+                key, now, city.latitude, city.longitude, tz,
+                state.calculationMethod, state.madhab, state.customPrayerOverrides
+            )?.let { key to it }
+        }.minByOrNull { it.second }
+        val minutesLeft = next?.let { ((it.second - now + 59_999) / 60_000).toInt() }
+
+        _uiState.update {
+            it.copy(
+                isPrayerLoading = false,
+                prayerTimes = PrayerTimesData(
+                    prayer_times = PrayerTimesMap(
+                        imsak = times["imsak"], fajr = times["fajr"], sunrise = times["sunrise"],
+                        dhuhr = times["dhuhr"], asr = times["asr"], maghrib = times["maghrib"],
+                        isha = times["isha"]
+                    ),
+                    current_status = CurrentPrayerStatus(
+                        next_prayer = next?.first,
+                        time_until_next = minutesLeft?.let { m -> "${m / 60}h ${m % 60}min" }
+                    )
+                )
             )
-            _uiState.update { it.copy(prayerTimes = data, isPrayerLoading = false) }
-            rescheduleAdhanAlarms()
         }
     }
 
@@ -751,6 +809,9 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(adhanSound = soundKey) }
         val prefs = getApplication<Application>().getSharedPreferences("ummah_prefs", Context.MODE_PRIVATE)
         prefs.edit().putString("adhan_sound", soundKey).apply()
+        viewModelScope.launch {
+            AdhanOfflineManager.downloadAdhan(getApplication(), AdhanAudioData.getOptionById(soundKey))
+        }
     }
 
     fun setAppLanguage(lang: AppLanguage) {
@@ -771,14 +832,15 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun triggerTestAdhanNotificationAndAudio(prayerKey: String = "dhuhr") {
-        val state = _uiState.value
-        val prayerTime = state.prayerTimes?.prayer_times?.dhuhr ?: "12:30"
-        AdhanAlarmScheduler.triggerTestAdhanNow(
-            context = getApplication(),
-            prayerKey = prayerKey,
-            prayerTime = prayerTime,
-            soundId = state.adhanSound
-        )
+        val times = _uiState.value.prayerTimes?.prayer_times
+        val time = when (prayerKey.lowercase()) {
+            "fajr" -> times?.fajr
+            "asr" -> times?.asr
+            "maghrib" -> times?.maghrib
+            "isha" -> times?.isha
+            else -> times?.dhuhr
+        }
+        AdhanService.start(getApplication(), prayerKey.lowercase(), time ?: "")
     }
 
     fun downloadAllAdhansOffline() {
@@ -974,33 +1036,35 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         } catch (_: Exception) {}
     }
 
+    /**
+     * Vibração forte e longa no fim do ciclo, para se sentir sem olhar para o ecrã.
+     * É marcada como "alarme" para não ser silenciada quando a vibração ao toque está desligada.
+     */
     private fun triggerTargetReachedHaptic() {
         try {
             val context = getApplication<Application>()
-            val pattern = longArrayOf(0, 200, 100, 300, 100, 500)
-            val amplitudes = intArrayOf(0, 255, 0, 255, 0, 255)
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-                val vibrator = vibratorManager?.defaultVibrator
-                try {
-                    vibrator?.vibrate(VibrationEffect.createWaveform(pattern, amplitudes, -1))
-                } catch (_: Exception) {
-                    vibrator?.vibrate(VibrationEffect.createWaveform(pattern, -1))
-                }
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                @Suppress("DEPRECATION")
-                val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-                try {
-                    vibrator?.vibrate(VibrationEffect.createWaveform(pattern, amplitudes, -1))
-                } catch (_: Exception) {
-                    vibrator?.vibrate(VibrationEffect.createWaveform(pattern, -1))
-                }
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
             } else {
                 @Suppress("DEPRECATION")
-                val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-                vibrator?.vibrate(pattern, -1)
+                context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
             }
-        } catch (_: Exception) {}
+            val pattern = longArrayOf(0, 500, 150, 500, 150, 700)
+            val alarm = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                vibrator.vibrate(
+                    VibrationEffect.createWaveform(pattern, -1),
+                    VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM)
+                )
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1), alarm)
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(pattern, -1, alarm)
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("IslamicViewModel", "Vibração indisponível", e)
+        }
     }
 }

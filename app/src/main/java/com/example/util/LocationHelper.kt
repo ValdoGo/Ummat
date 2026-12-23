@@ -1,10 +1,8 @@
 package com.example.util
 
 import android.content.Context
-import android.location.Address
 import android.location.Geocoder
 import android.location.LocationManager
-import android.os.Build
 import android.util.Log
 import com.example.data.repository.CityLocation
 import kotlinx.coroutines.Dispatchers
@@ -15,64 +13,42 @@ import java.util.TimeZone
 object LocationHelper {
     private const val TAG = "LocationHelper"
 
-    suspend fun autoDetectLocation(context: Context): CityLocation = withContext(Dispatchers.IO) {
-        // 1. Try to get coordinates from Android LocationManager if permission is granted
-        try {
-            val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
-            if (locationManager != null) {
-                val providers = locationManager.getProviders(true)
-                var bestLocation: android.location.Location? = null
-                for (provider in providers) {
-                    try {
-                        val loc = locationManager.getLastKnownLocation(provider)
-                        if (loc != null && (bestLocation == null || loc.accuracy < bestLocation.accuracy)) {
-                            bestLocation = loc
-                        }
-                    } catch (_: SecurityException) {}
+    /** Localização do próprio telefone, ou null se não houver permissão ou posição conhecida. */
+    suspend fun detectFromDevice(context: Context): CityLocation? = withContext(Dispatchers.IO) {
+        val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+            ?: return@withContext null
+        val best = try {
+            locationManager.getProviders(true).mapNotNull { provider ->
+                try {
+                    locationManager.getLastKnownLocation(provider)
+                } catch (_: SecurityException) {
+                    null
                 }
-
-                if (bestLocation != null) {
-                    val lat = bestLocation.latitude
-                    val lng = bestLocation.longitude
-                    val geocoder = Geocoder(context, Locale.getDefault())
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        // On Android 13+, geocoding is async, but we can do sync geocoding in IO coroutine
-                        @Suppress("DEPRECATION")
-                        val addresses = geocoder.getFromLocation(lat, lng, 1)
-                        if (!addresses.isNullOrEmpty()) {
-                            val addr = addresses[0]
-                            val cityName = addr.locality ?: addr.subAdminArea ?: addr.adminArea ?: "Minha Cidade"
-                            val countryName = addr.countryName ?: Locale.getDefault().displayCountry
-                            return@withContext CityLocation(
-                                name = cityName,
-                                country = countryName,
-                                latitude = lat,
-                                longitude = lng,
-                                timezone = TimeZone.getDefault().id
-                            )
-                        }
-                    } else {
-                        @Suppress("DEPRECATION")
-                        val addresses = geocoder.getFromLocation(lat, lng, 1)
-                        if (!addresses.isNullOrEmpty()) {
-                            val addr = addresses[0]
-                            val cityName = addr.locality ?: addr.subAdminArea ?: addr.adminArea ?: "Minha Cidade"
-                            val countryName = addr.countryName ?: Locale.getDefault().displayCountry
-                            return@withContext CityLocation(
-                                name = cityName,
-                                country = countryName,
-                                latitude = lat,
-                                longitude = lng,
-                                timezone = TimeZone.getDefault().id
-                            )
-                        }
-                    }
-                }
-            }
+            }.minByOrNull { it.accuracy }
         } catch (e: Exception) {
             Log.e(TAG, "LocationManager detection error", e)
-        }
+            null
+        } ?: return@withContext null
 
+        // O nome da cidade precisa de internet; as coordenadas servem mesmo sem ele
+        val address = try {
+            @Suppress("DEPRECATION")
+            Geocoder(context, Locale.getDefault()).getFromLocation(best.latitude, best.longitude, 1)?.firstOrNull()
+        } catch (e: Exception) {
+            Log.w(TAG, "Geocoder indisponível", e)
+            null
+        }
+        CityLocation(
+            name = address?.locality ?: address?.subAdminArea ?: address?.adminArea ?: "Minha Localização",
+            country = address?.countryName ?: Locale.getDefault().displayCountry,
+            latitude = best.latitude,
+            longitude = best.longitude,
+            timezone = TimeZone.getDefault().id
+        )
+    }
+
+    /** Aproximação pelo fuso horário, usada quando não há GPS. */
+    fun fromTimezone(): CityLocation {
         // 2. Fallback using device TimeZone and System Locale to determine country and primary city coordinates
         val tz = TimeZone.getDefault()
         val tzId = tz.id
@@ -80,7 +56,7 @@ object LocationHelper {
         val country = locale.displayCountry.ifBlank { "Local" }
 
         val detectedCity = mapTimezoneToCity(tzId, country)
-        return@withContext detectedCity
+        return detectedCity
     }
 
     private fun mapTimezoneToCity(tzId: String, countryFallback: String): CityLocation {
@@ -93,6 +69,8 @@ object LocationHelper {
                 CityLocation("Brasília", "Brasil", -15.7975, -47.8919, tzId)
             tzId.contains("Maputo") || tzId.contains("Mozambique") ->
                 CityLocation("Maputo", "Moçambique", -25.9692, 32.5732, tzId)
+            tzId.contains("Johannesburg") ->
+                CityLocation("Joanesburgo", "África do Sul", -26.2041, 28.0473, tzId)
             tzId.contains("Luanda") || tzId.contains("Angola") ->
                 CityLocation("Luanda", "Angola", -8.8390, 13.2894, tzId)
             tzId.contains("Lisbon") || tzId.contains("Portugal") ->

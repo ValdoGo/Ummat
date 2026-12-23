@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import com.example.data.api.ApiClient
+import android.content.Context
 import com.example.data.local.AppDatabase
 import com.example.data.local.FavoriteDuaEntity
 import com.example.data.local.FavoriteHadithEntity
@@ -14,11 +15,8 @@ import com.example.data.model.HadithItem
 import com.example.data.model.HijriDetail
 import com.example.data.model.IslamicEventItem
 import com.example.data.model.IslamicEventsData
-import com.example.data.model.LocationCoords
 import com.example.data.model.MutashabihVerseItem
 import com.example.data.model.NextEventItem
-import com.example.data.model.PrayerTimesData
-import com.example.data.model.PrayerTimesMap
 import com.example.data.model.QuranJuzData
 import com.example.data.model.QuranSurahDetailData
 import com.example.data.model.ReciterInfo
@@ -37,7 +35,9 @@ data class CityLocation(
     val timezone: String
 )
 
-class IslamicRepository(private val database: AppDatabase) {
+class IslamicRepository(private val database: AppDatabase, context: Context) {
+
+    private val offlineQuran = OfflineQuran(context.applicationContext)
 
     private val api = ApiClient.apiService
     private val favoriteDao = database.favoriteDao()
@@ -64,47 +64,6 @@ class IslamicRepository(private val database: AppDatabase) {
         CityLocation("Nova York", "Estados Unidos", 40.7128, -74.0060, "America/New_York"),
         CityLocation("Jacarta", "Indonésia", -6.2088, 106.8456, "Asia/Jakarta")
     )
-
-    // --- PRAYER TIMES ---
-    suspend fun getPrayerTimes(
-        lat: Double,
-        lng: Double,
-        method: String? = "MuslimWorldLeague",
-        madhab: String? = "Shafi",
-        date: String? = null
-    ): PrayerTimesData = withContext(Dispatchers.IO) {
-        try {
-            val response = api.getPrayerTimes(
-                lat = lat,
-                lng = lng,
-                method = method,
-                madhab = madhab,
-                date = date
-            )
-            if (response.success && response.data != null) {
-                return@withContext response.data
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-        // Fallback calculation data
-        return@withContext PrayerTimesData(
-            date = date ?: "2026-08-14",
-            timezone = "UTC",
-            location = LocationCoords(lat, lng),
-            calculation_method = method ?: "MuslimWorldLeague",
-            madhab = madhab ?: "Shafi",
-            prayer_times = PrayerTimesMap(
-                imsak = "04:20",
-                fajr = "04:35",
-                sunrise = "06:00",
-                dhuhr = "12:15",
-                asr = "15:30",
-                maghrib = "18:25",
-                isha = "19:45"
-            )
-        )
-    }
 
     // --- DUAS ---
     suspend fun getDuasCategories(): List<DuaCategory> = withContext(Dispatchers.IO) {
@@ -348,7 +307,7 @@ class IslamicRepository(private val database: AppDatabase) {
         } catch (e: Exception) {
             e.printStackTrace()
         }
-        return@withContext QuranDataStore.surahsList
+        return@withContext offlineQuran.surahs()
     }
 
     suspend fun getQuranSurahDetail(surahNumber: Int, reciterId: Int? = 1): QuranSurahDetailData = withContext(Dispatchers.IO) {
@@ -360,32 +319,12 @@ class IslamicRepository(private val database: AppDatabase) {
                 reciter = reciterId
             )
             if (res.success && res.data != null && res.data.verses.isNotEmpty()) {
-                return@withContext res.data
+                return@withContext res.data.copy(
+                    verses = res.data.verses.map { offlineQuran.withPortuguese(surahNumber, it) }
+                )
             }
         } catch (e: Exception) {
             e.printStackTrace()
-        }
-
-        // Fallback for demo/offline
-        val meta = QuranDataStore.surahsList.find { it.number == surahNumber } ?: SurahMeta(surahNumber, "سورة $surahNumber", "Surah $surahNumber")
-        val verses = when (surahNumber) {
-            1 -> QuranDataStore.alFatihahVerses
-            112 -> QuranDataStore.alIkhlasVerses
-            else -> {
-                val pad = surahNumber.toString().padStart(3, '0')
-                (1..meta.verses_count.coerceAtLeast(1).coerceAtMost(25)).map { v ->
-                    val vPad = v.toString().padStart(3, '0')
-                    AyahItem(
-                        verse_key = "$surahNumber:$v",
-                        surah_name = meta.name_english,
-                        ayah = v,
-                        arabic = if (v == 1 && meta.bismillah_pre) "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ" else "آية مباركة من ${meta.name_arabic} ($v)",
-                        transliteration = "Ayah $v of ${meta.name_english}",
-                        translations = mapOf("sahih_international" to "Verse $v from Surah ${meta.name_english} (${meta.name_translation ?: ""})."),
-                        audio = com.example.data.model.AyahAudioInfo("https://everyayah.com/data/Alafasy_128kbps/$pad$vPad.mp3")
-                    )
-                }
-            }
         }
 
         val pad = surahNumber.toString().padStart(3, '0')
@@ -394,47 +333,20 @@ class IslamicRepository(private val database: AppDatabase) {
             SurahReciterAudio(2, "Abdul Rahman Al-Sudais", "Murattal", "https://download.quranicaudio.com/quran/abdurrahmaan_as-sudais/$pad.mp3"),
             SurahReciterAudio(3, "Abdul Basit Abdul Samad", "Murattal", "https://download.quranicaudio.com/quran/abdul_basit_murattal/$pad.mp3")
         )
+        val verses = offlineQuran.surahVerses(surahNumber)
 
         return@withContext QuranSurahDetailData(
-            surah = meta,
+            surah = offlineQuran.surahs().first { it.number == surahNumber },
             audio = recitersAudio,
             total_verses = verses.size,
             verses = verses
         )
     }
 
+    /** O juz vem sempre dos dados incluídos na app: completo, offline e com tradução em português. */
     suspend fun getQuranJuz(juzNumber: Int): QuranJuzData = withContext(Dispatchers.IO) {
-        try {
-            val res = api.getQuranJuz(number = juzNumber)
-            if (res.success && res.data != null && res.data.verses.isNotEmpty()) {
-                return@withContext res.data
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-        val juzVerses = when (juzNumber) {
-            1 -> QuranDataStore.alFatihahVerses
-            30 -> QuranDataStore.alIkhlasVerses
-            else -> {
-                (1..12).map { v ->
-                    val ayahNum = v
-                    AyahItem(
-                        verse_key = "$juzNumber:$ayahNum",
-                        surah_name = "Juz $juzNumber",
-                        ayah = ayahNum,
-                        arabic = "آية مباركة $ayahNum من الجزء $juzNumber - هدى ونور للمؤمنين",
-                        transliteration = "Ayah $ayahNum of Juz $juzNumber",
-                        translations = mapOf("sahih_international" to "Verse $ayahNum from Juz $juzNumber of the Holy Quran - Divine guidance, light, and mercy for all believers."),
-                        audio = com.example.data.model.AyahAudioInfo("https://everyayah.com/data/Alafasy_128kbps/00100${ayahNum.coerceAtMost(7)}.mp3")
-                    )
-                }
-            }
-        }
-        return@withContext QuranJuzData(
-            juz_number = juzNumber,
-            total_verses = juzVerses.size,
-            verses = juzVerses
-        )
+        val verses = offlineQuran.juzVerses(juzNumber)
+        QuranJuzData(juz_number = juzNumber, total_verses = verses.size, verses = verses)
     }
 
     suspend fun getQuranMutashabihat(surahNumber: Int): List<MutashabihVerseItem> = withContext(Dispatchers.IO) {

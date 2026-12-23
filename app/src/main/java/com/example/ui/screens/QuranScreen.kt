@@ -738,7 +738,8 @@ private fun JuzReaderView(
                 playbackState = playbackState,
                 currentTrack = currentTrack,
                 matchingMutashabih = null,
-                onOpenMutashabihat = {}
+                onOpenMutashabihat = {},
+                translationLanguage = com.example.util.AppLanguage.PORTUGUESE
             )
         }
 
@@ -753,7 +754,8 @@ private fun AyahItemCard(
     playbackState: PlaybackState,
     currentTrack: com.example.util.AudioTrackInfo?,
     matchingMutashabih: MutashabihVerseItem?,
-    onOpenMutashabihat: () -> Unit
+    onOpenMutashabihat: () -> Unit,
+    translationLanguage: com.example.util.AppLanguage? = null
 ) {
     val goldAccent = MaterialTheme.colorScheme.primary
     val context = LocalContext.current
@@ -762,7 +764,7 @@ private fun AyahItemCard(
     val isBuffering = currentTrack?.id == "ayah_${ayah.verse_key}" && playbackState == PlaybackState.BUFFERING
     val uiState by viewModel.uiState.collectAsState()
     val lang = uiState.selectedLanguage
-    val localizedTranslation = com.example.util.TranslationHelper.getAyahTranslation(ayah, lang)
+    val localizedTranslation = com.example.util.TranslationHelper.getAyahTranslation(ayah, translationLanguage ?: lang)
 
     Card(
         modifier = Modifier.fillMaxWidth(),

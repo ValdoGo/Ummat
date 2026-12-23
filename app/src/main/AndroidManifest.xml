@@ -2,16 +2,19 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <uses-permission android:name="android.intent.permission.INTERNET" />
-    <uses-permission android:name="android.intent.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.intent.permission.VIBRATE" />
-    <uses-permission android:name="android.intent.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.intent.permission.SCHEDULE_EXACT_ALARM" />
-    <uses-permission android:name="android.intent.permission.USE_EXACT_ALARM" />
-    <uses-permission android:name="android.intent.permission.WAKE_LOCK" />
-    <uses-permission android:name="android.intent.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.intent.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.intent.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <application
         android:allowBackup="true"
@@ -25,6 +28,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:label="@string/app_name"
             android:theme="@style/Theme.MyApplication">
             <intent-filter>
@@ -38,9 +42,10 @@
             android:name=".util.AdhanAlarmReceiver"
             android:exported="false" />
 
-        <receiver
-            android:name=".util.AdhanStopReceiver"
-            android:exported="false" />
+        <service
+            android:name=".util.AdhanService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <receiver
             android:name=".util.AdhanBootReceiver"
@@ -48,6 +53,9 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
     </application>
