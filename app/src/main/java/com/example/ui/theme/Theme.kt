@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.Color
 
 val DarkColorScheme = darkColorScheme(
     primary = EsmeraldaDarkPrimary,
-    onPrimary = Color(0xFF00382C),
+    onPrimary = Color(0xFF04130D),
     primaryContainer = EsmeraldaDarkContainer,
     onPrimaryContainer = EsmeraldaDarkOnContainer,
     secondary = EsmeraldaDarkPrimaryLight,

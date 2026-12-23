@@ -35,20 +35,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import com.example.ui.NavTab
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
@@ -77,6 +70,7 @@ fun EsmeraldaBottomBar(
 
     val selectedIndex = items.indexOfFirst { it.tab == selectedTab }.coerceAtLeast(0)
     val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
     val surface = MaterialTheme.colorScheme.surface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
 
@@ -90,91 +84,59 @@ fun EsmeraldaBottomBar(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(88.dp)
+            .height(96.dp)
     ) {
-        val barHeight = 64.dp
-        val circleSize = 56.dp
-        val itemWidth = maxWidth / items.size
+        val barTop = 28.dp
+        val circleSize = 58.dp
+        val sidePadding = 26.dp // deixa o recorte caber nas pontas
+        val itemWidth = (maxWidth - sidePadding * 2) / items.size
 
-        // Bar with circular cutout (notch) under active icon
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(barHeight)
-                .align(Alignment.BottomCenter)
-        ) {
-            val w = size.width
-            val h = size.height
-            val itemW = w / items.size
-            val cx = itemW * (animatedIndex + 0.5f)
-            val cutRadius = circleSize.toPx() / 2f + 10.dp.toPx()
-
-            val barPath = Path().apply {
-                addRoundRect(
-                    RoundRect(
-                        left = 0f,
-                        top = 0f,
-                        right = w,
-                        bottom = h,
-                        topLeftCornerRadius = CornerRadius(20.dp.toPx()),
-                        topRightCornerRadius = CornerRadius(20.dp.toPx())
-                    )
-                )
+        // Barra com um recorte suave por baixo do ícone ativo
+        Canvas(Modifier.matchParentSize()) {
+            val top = barTop.toPx()
+            val corner = 18.dp.toPx()
+            val cx = sidePadding.toPx() + itemWidth.toPx() * (animatedIndex + 0.5f)
+            val dip = top + 38.dp.toPx()
+            val path = Path().apply {
+                moveTo(0f, top + corner)
+                quadraticTo(0f, top, corner, top)
+                lineTo(cx - 46.dp.toPx(), top)
+                cubicTo(cx - 28.dp.toPx(), top, cx - 32.dp.toPx(), dip, cx, dip)
+                cubicTo(cx + 32.dp.toPx(), dip, cx + 28.dp.toPx(), top, cx + 46.dp.toPx(), top)
+                lineTo(size.width - corner, top)
+                quadraticTo(size.width, top, size.width, top + corner)
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
             }
-
-            val holePath = Path().apply {
-                addOval(
-                    Rect(
-                        left = cx - cutRadius,
-                        top = -cutRadius + 8.dp.toPx(),
-                        right = cx + cutRadius,
-                        bottom = cutRadius + 8.dp.toPx()
-                    )
-                )
-            }
-
-            val cutPath = Path().apply {
-                op(barPath, holePath, PathOperation.Difference)
-            }
-
-            drawPath(cutPath, color = surface)
+            drawPath(path, color = surface)
         }
 
-        // Icons + labels
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(barHeight)
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 2.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = sidePadding)
         ) {
             items.forEachIndexed { index, item ->
-                val isSelected = selectedTab == item.tab
+                val isSelected = selectedIndex == index
                 Column(
                     modifier = Modifier
                         .weight(1f)
+                        .height(56.dp)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = { onTabSelected(item.tab) }
                         )
                         .testTag(item.testTag)
-                        .padding(top = if (isSelected) 18.dp else 8.dp, bottom = 6.dp),
+                        .padding(bottom = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Bottom
                 ) {
                     if (!isSelected) {
-                        Icon(
-                            imageVector = item.icon,
-                            contentDescription = item.label,
-                            tint = onSurfaceVariant,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                    } else {
-                        Spacer(modifier = Modifier.height(28.dp))
+                        Icon(item.icon, item.label, tint = onSurfaceVariant, modifier = Modifier.size(24.dp))
+                        Spacer(modifier = Modifier.height(3.dp))
                     }
                     Text(
                         text = item.label,
@@ -187,32 +149,18 @@ fun EsmeraldaBottomBar(
             }
         }
 
-        // Floating selected circle in the notch
+        // Círculo saliente do separador ativo
         Box(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .offset(
-                    x = itemWidth * animatedIndex + (itemWidth - circleSize) / 2,
-                    y = (-18).dp
-                )
+                .offset(x = sidePadding + itemWidth * animatedIndex + (itemWidth - circleSize) / 2)
                 .size(circleSize)
-                .shadow(10.dp, CircleShape)
-                .clip(CircleShape)
-                .background(primary)
-                .zIndex(3f)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = { onTabSelected(items[selectedIndex].tab) }
-                ),
+                .shadow(8.dp, CircleShape)
+                .background(surface, CircleShape)
+                .padding(6.dp)
+                .background(primary, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = items[selectedIndex].icon,
-                contentDescription = items[selectedIndex].label,
-                tint = Color.White,
-                modifier = Modifier.size(26.dp)
-            )
+            Icon(items[selectedIndex].icon, items[selectedIndex].label, tint = onPrimary, modifier = Modifier.size(24.dp))
         }
     }
     // Espaço dos botões/gestos de navegação do Android

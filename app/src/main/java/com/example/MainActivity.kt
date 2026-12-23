@@ -125,8 +125,7 @@ class MainActivity : ComponentActivity() {
                                     customOverrides = uiState.customPrayerOverrides,
                                     lang = uiState.selectedLanguage,
                                     onUpdateCustomTime = { key, time -> viewModel.updateCustomPrayerTime(key, time) },
-                                    onTestAdhan = { prayerKey -> viewModel.triggerTestAdhanNotificationAndAudio(prayerKey) },
-                                    onRefresh = { viewModel.fetchPrayerTimes() }
+                                    onPlaceClick = { viewModel.showCityPicker(true) }
                                 )
 
                                 NavTab.QURAN -> QuranScreen(
