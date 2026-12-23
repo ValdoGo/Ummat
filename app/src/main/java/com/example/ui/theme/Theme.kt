@@ -1,6 +1,5 @@
 package com.example.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -8,14 +7,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 val DarkColorScheme = darkColorScheme(
-    primary = IslamicGold,
-    onPrimary = Color(0xFF1E1E1E),
-    primaryContainer = IslamicGoldContainer,
-    onPrimaryContainer = IslamicGoldPale,
-    secondary = IslamicEmeraldPrimary,
-    onSecondary = Color(0xFF121212),
-    secondaryContainer = IslamicEmeraldContainer,
-    onSecondaryContainer = Color(0xFFD1FAE5),
+    primary = EsmeraldaDarkPrimary,
+    onPrimary = Color(0xFF00382C),
+    primaryContainer = EsmeraldaDarkContainer,
+    onPrimaryContainer = EsmeraldaDarkOnContainer,
+    secondary = EsmeraldaDarkPrimaryLight,
+    onSecondary = Color(0xFF00382C),
+    secondaryContainer = EsmeraldaDarkContainer,
+    onSecondaryContainer = Color(0xFFA7F3D0),
     tertiary = IslamicGoldLight,
     background = DarkCanvasBg,
     onBackground = DarkTextPrimary,
@@ -27,15 +26,15 @@ val DarkColorScheme = darkColorScheme(
 )
 
 val LightColorScheme = lightColorScheme(
-    primary = LightPrimaryBlue,
+    primary = EsmeraldaPrimary,
     onPrimary = Color.White,
-    primaryContainer = LightPrimaryContainer,
-    onPrimaryContainer = LightOnPrimaryContainer,
-    secondary = IslamicEmeraldDark,
+    primaryContainer = EsmeraldaContainer,
+    onPrimaryContainer = EsmeraldaOnContainer,
+    secondary = EsmeraldaPrimaryDark,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFDCFCE7),
-    onSecondaryContainer = Color(0xFF14532D),
-    tertiary = LightPrimaryActive,
+    secondaryContainer = Color(0xFFD1FAE5),
+    onSecondaryContainer = Color(0xFF064E3B),
+    tertiary = EsmeraldaPrimaryLight,
     background = LightCanvasBg,
     onBackground = LightTextPrimary,
     surface = LightSurfaceCard,
@@ -58,4 +57,3 @@ fun MyApplicationTheme(
         content = content
     )
 }
-

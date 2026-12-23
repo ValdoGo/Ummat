@@ -3,48 +3,49 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // ==========================================
-// ELEGANT ISLAMIC PALETTE (DARK MODE)
+// ESMERALDA PALETTE — Light Mode
 // ==========================================
-val DarkCanvasBg = Color(0xFF0F172A)
-val DarkSurfaceCard = Color(0xFF1E293B)
-val DarkSurfaceElevated = Color(0xFF263346)
-val DarkSurfaceVariant = Color(0xFF334155)
-val DarkBorderOutline = Color(0xFF334155)
-val DarkBorderSubtle = Color(0xFF1E293B)
+val LightCanvasBg = Color(0xFFF3F5F2)
+val LightSurfaceCard = Color(0xFFFFFFFF)
+val LightSurfaceElevated = Color(0xFFF0F4F1)
+val LightSurfaceVariant = Color(0xFFE8EFEA)
+val LightBorderOutline = Color(0xFFD5E0D8)
+val LightBorderSubtle = Color(0xFFE8EFEA)
 
-val DarkTextPrimary = Color(0xFFF8FAFC)
-val DarkTextSecondary = Color(0xFF94A3B8)
-val DarkTextTertiary = Color(0xFF64748B)
+val LightTextPrimary = Color(0xFF0D1F17)
+val LightTextSecondary = Color(0xFF4A6356)
+val LightTextTertiary = Color(0xFF8AA396)
 
-// ==========================================
-// ELEGANT PALETTE (LIGHT MODE)
-// ==========================================
-val LightCanvasBg = Color(0xFFF8FAFC)          // Soft gray/light slate background (#F8FAFC)
-val LightSurfaceCard = Color(0xFFFFFFFF)        // Pure white card surface (#FFFFFF)
-val LightSurfaceElevated = Color(0xFFF1F5F9)    // Elevated surface (#F1F5F9)
-val LightSurfaceVariant = Color(0xFFF1F5F9)     // Soft variant container (#F1F5F9)
-val LightBorderOutline = Color(0xFFE2E8F0)      // Soft separation borders (#E2E8F0)
-val LightBorderSubtle = Color(0xFFF1F5F9)       // Subtle border
-
-val LightTextPrimary = Color(0xFF0F172A)        // Deep dark slate/graphite (#0F172A)
-val LightTextSecondary = Color(0xFF475569)      // Muted slate (#475569)
-val LightTextTertiary = Color(0xFF94A3B8)       // Tertiary slate (#94A3B8)
-
-// Primary Blue & Accent
-val LightPrimaryBlue = Color(0xFF2563EB)        // Primary Blue (#2563EB)
-val LightPrimaryActive = Color(0xFF1D4ED8)      // Darker active blue (#1D4ED8)
-val LightPrimaryContainer = Color(0xFFEFF6FF)   // Soft blue container (#EFF6FF)
-val LightOnPrimaryContainer = Color(0xFF1E40AF)
-
-// Backwards compatibility aliases
-val IslamicBluePrimary = LightPrimaryBlue
-val IslamicBlueDark = LightPrimaryActive
-val IslamicBlueLight = Color(0xFF3B82F6)
-val IslamicBlueContainer = LightPrimaryContainer
-val IslamicBlueOnContainer = LightOnPrimaryContainer
+// Primary Emerald (light) — deep forest green from mockup
+val EsmeraldaPrimary = Color(0xFF0A6B52)
+val EsmeraldaPrimaryDark = Color(0xFF064E3B)
+val EsmeraldaPrimaryLight = Color(0xFF0D8A6A)
+val EsmeraldaContainer = Color(0xFFD1FAE5)
+val EsmeraldaOnContainer = Color(0xFF064E3B)
 
 // ==========================================
-// ACCENTS (GOLD & EMERALD NOBLE)
+// ESMERALDA PALETTE — Dark Mode
+// ==========================================
+val DarkCanvasBg = Color(0xFF0A1210)
+val DarkSurfaceCard = Color(0xFF12201B)
+val DarkSurfaceElevated = Color(0xFF1A2C25)
+val DarkSurfaceVariant = Color(0xFF1F332B)
+val DarkBorderOutline = Color(0xFF2A4038)
+val DarkBorderSubtle = Color(0xFF1A2C25)
+
+val DarkTextPrimary = Color(0xFFF0F7F4)
+val DarkTextSecondary = Color(0xFF9BB5A8)
+val DarkTextTertiary = Color(0xFF6B8578)
+
+// Primary Emerald (dark) — bright mint/teal from mockup
+val EsmeraldaDarkPrimary = Color(0xFF1DE9B6)
+val EsmeraldaDarkPrimaryDark = Color(0xFF00C9A0)
+val EsmeraldaDarkPrimaryLight = Color(0xFF64FFDA)
+val EsmeraldaDarkContainer = Color(0xFF0A3D32)
+val EsmeraldaDarkOnContainer = Color(0xFFA7F3D0)
+
+// ==========================================
+// ACCENTS (compatibility)
 // ==========================================
 val IslamicGold = Color(0xFFF59E0B)
 val IslamicGoldLight = Color(0xFFFBBF24)
@@ -52,15 +53,26 @@ val IslamicGoldPale = Color(0xFFFEF3C7)
 val IslamicGoldDark = Color(0xFFB45309)
 val IslamicGoldContainer = Color(0xFF33220A)
 
-val IslamicEmeraldPrimary = Color(0xFF10B981)
-val IslamicEmeraldLight = Color(0xFF34D399)
-val IslamicEmeraldDark = Color(0xFF047857)
-val IslamicEmeraldContainer = Color(0xFF064E3B)
+val IslamicEmeraldPrimary = EsmeraldaPrimary
+val IslamicEmeraldLight = EsmeraldaPrimaryLight
+val IslamicEmeraldDark = EsmeraldaPrimaryDark
+val IslamicEmeraldContainer = EsmeraldaContainer
 
 val IslamicTeal = Color(0xFF14B8A6)
 val IslamicTealLight = Color(0xFF2DD4BF)
 
-// Legacy aliases
+// Backwards compatibility aliases
+val LightPrimaryBlue = EsmeraldaPrimary
+val LightPrimaryActive = EsmeraldaPrimaryDark
+val LightPrimaryContainer = EsmeraldaContainer
+val LightOnPrimaryContainer = EsmeraldaOnContainer
+
+val IslamicBluePrimary = EsmeraldaPrimary
+val IslamicBlueDark = EsmeraldaPrimaryDark
+val IslamicBlueLight = EsmeraldaPrimaryLight
+val IslamicBlueContainer = EsmeraldaContainer
+val IslamicBlueOnContainer = EsmeraldaOnContainer
+
 val ElegantDarkBg = DarkCanvasBg
 val ElegantDarkSurface = DarkSurfaceCard
 val ElegantDarkSurfaceElevated = DarkSurfaceElevated
@@ -77,16 +89,14 @@ val ElegantGoldPale = IslamicGoldPale
 val ElegantGoldDark = IslamicGoldDark
 val ElegantGoldContainer = IslamicGoldContainer
 
-val ElegantEmeraldPrimary = IslamicEmeraldPrimary
-val ElegantEmeraldLight = IslamicEmeraldLight
-val ElegantEmeraldDark = IslamicEmeraldDark
-val ElegantEmeraldContainer = IslamicEmeraldContainer
+val ElegantEmeraldPrimary = EsmeraldaPrimary
+val ElegantEmeraldLight = EsmeraldaPrimaryLight
+val ElegantEmeraldDark = EsmeraldaPrimaryDark
+val ElegantEmeraldContainer = EsmeraldaContainer
 
 val DarkBackground = DarkCanvasBg
 val DarkSurface = DarkSurfaceCard
 val DarkCard = DarkSurfaceCard
 val GoldAccent = Color(0xFFE5C07B)
 val GoldDim = Color(0xFF9E844E)
-val EmeraldAccent = Color(0xFF10B981)
-
-
+val EmeraldAccent = EsmeraldaPrimary
