@@ -1,12 +1,14 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,7 +18,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -25,7 +26,6 @@ import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,7 +34,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -67,90 +72,143 @@ fun EsmeraldaBottomBar(
         BottomNavItem(NavTab.SETTINGS, Icons.Default.Settings, AppStrings.tabSettings(language), "nav_tab_settings")
     )
 
+    val selectedIndex = items.indexOfFirst { it.tab == selectedTab }.coerceAtLeast(0)
     val primary = MaterialTheme.colorScheme.primary
     val surface = MaterialTheme.colorScheme.surface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
 
-    Box(
+    val animatedIndex by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = tween(durationMillis = 300),
+        label = "nav_index"
+    )
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(78.dp)
+            .height(88.dp)
     ) {
-        Surface(
+        val barHeight = 64.dp
+        val circleSize = 56.dp
+        val itemWidth = maxWidth / items.size
+
+        // Bar with circular cutout (notch) under active icon
+        Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp)
-                .align(Alignment.BottomCenter),
-            color = surface,
-            shadowElevation = 12.dp,
-            tonalElevation = 2.dp,
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+                .height(barHeight)
+                .align(Alignment.BottomCenter)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                items.forEach { item ->
-                    val isSelected = selectedTab == item.tab
-                    val circleOffset by animateDpAsState(
-                        targetValue = if (isSelected) (-22).dp else 0.dp,
-                        animationSpec = tween(durationMillis = 280),
-                        label = "circle_rise"
+            val w = size.width
+            val h = size.height
+            val itemW = w / items.size
+            val cx = itemW * (animatedIndex + 0.5f)
+            val cutRadius = circleSize.toPx() / 2f + 10.dp.toPx()
+
+            val barPath = Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        left = 0f,
+                        top = 0f,
+                        right = w,
+                        bottom = h,
+                        topLeftCornerRadius = CornerRadius(20.dp.toPx()),
+                        topRightCornerRadius = CornerRadius(20.dp.toPx())
                     )
+                )
+            }
 
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { onTabSelected(item.tab) }
-                            )
-                            .testTag(item.testTag)
-                            .padding(vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .offset(y = circleOffset)
-                                .size(if (isSelected) 48.dp else 28.dp)
-                                .then(
-                                    if (isSelected) {
-                                        Modifier
-                                            .shadow(8.dp, CircleShape)
-                                            .clip(CircleShape)
-                                            .background(primary)
-                                            .zIndex(2f)
-                                    } else {
-                                        Modifier
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = item.label,
-                                tint = if (isSelected) Color.White else onSurfaceVariant,
-                                modifier = Modifier.size(if (isSelected) 24.dp else 22.dp)
-                            )
-                        }
+            val holePath = Path().apply {
+                addOval(
+                    Rect(
+                        left = cx - cutRadius,
+                        top = -cutRadius + 8.dp.toPx(),
+                        right = cx + cutRadius,
+                        bottom = cutRadius + 8.dp.toPx()
+                    )
+                )
+            }
 
-                        Spacer(modifier = Modifier.height(if (isSelected) 2.dp else 4.dp))
+            val cutPath = Path().apply {
+                op(barPath, holePath, PathOperation.Difference)
+            }
 
-                        Text(
-                            text = item.label,
-                            fontSize = 10.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) primary else onSurfaceVariant,
-                            maxLines = 1
+            drawPath(cutPath, color = surface)
+        }
+
+        // Icons + labels
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(barHeight)
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 2.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEachIndexed { index, item ->
+                val isSelected = selectedTab == item.tab
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { onTabSelected(item.tab) }
                         )
+                        .testTag(item.testTag)
+                        .padding(top = if (isSelected) 18.dp else 8.dp, bottom = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom
+                ) {
+                    if (!isSelected) {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = item.label,
+                            tint = onSurfaceVariant,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                    } else {
+                        Spacer(modifier = Modifier.height(28.dp))
                     }
+                    Text(
+                        text = item.label,
+                        fontSize = 10.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSelected) primary else onSurfaceVariant,
+                        maxLines = 1
+                    )
                 }
             }
+        }
+
+        // Floating selected circle in the notch
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .offset(
+                    x = itemWidth * animatedIndex + (itemWidth - circleSize) / 2,
+                    y = (-18).dp
+                )
+                .size(circleSize)
+                .shadow(10.dp, CircleShape)
+                .clip(CircleShape)
+                .background(primary)
+                .zIndex(3f)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = { onTabSelected(items[selectedIndex].tab) }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = items[selectedIndex].icon,
+                contentDescription = items[selectedIndex].label,
+                tint = Color.White,
+                modifier = Modifier.size(26.dp)
+            )
         }
     }
 }
