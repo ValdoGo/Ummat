@@ -1,6 +1,12 @@
 package com.example.ui
 
 import android.app.Application
+import android.widget.Toast
+import com.example.util.QuranDownload
+import com.example.util.QuranDownloads
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import android.media.AudioAttributes
 import android.os.VibrationAttributes
 import android.content.Context
@@ -85,7 +91,8 @@ enum class GeneralSubScreen {
 
 enum class QuranViewMode {
     SURAHS,
-    JUZ
+    JUZ,
+    OFFLINE
 }
 
 data class DhikrPreset(
@@ -105,7 +112,7 @@ data class IslamicUiState(
     val customPrayerOverrides: Map<String, String> = emptyMap(),
 
     // Theme, Language & App Settings
-    val isDarkMode: Boolean = true,
+    val isDarkMode: Boolean = false,
     val selectedLanguage: AppLanguage = AppLanguage.PORTUGUESE,
     val isAdhanEnabled: Boolean = true,
     val adhanAdvanceMinutes: Int = 0, // 0 (exact time), 5, 10, 15, 30 min before
@@ -236,10 +243,15 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
     val playbackState: StateFlow<PlaybackState> = audioPlayer.playbackState
     val currentTrack: StateFlow<AudioTrackInfo?> = audioPlayer.currentTrack
 
+    private val _quranDownloads = MutableStateFlow<List<QuranDownload>>(emptyList())
+    val quranDownloads: StateFlow<List<QuranDownload>> = _quranDownloads.asStateFlow()
+    private var downloadWatcher: Job? = null
+
     init {
         loadSavedPreferences()
         loadInitialData()
         autoDetectUserLocation()
+        refreshDownloads()
         AdhanOfflineManager.prefetchSelectedAndAllAdhans(getApplication())
         viewModelScope.launch {
             while (true) {
@@ -252,7 +264,7 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
     private fun loadSavedPreferences() {
         try {
             val prefs = getApplication<Application>().getSharedPreferences("ummah_prefs", Context.MODE_PRIVATE)
-            val isDark = prefs.getBoolean("is_dark_mode", true)
+            val isDark = prefs.getBoolean("is_dark_mode", false)
             val langStr = prefs.getString("app_language", AppLanguage.PORTUGUESE.name) ?: AppLanguage.PORTUGUESE.name
             val lang = try { AppLanguage.valueOf(langStr) } catch (_: Exception) { AppLanguage.PORTUGUESE }
             val isAdhan = prefs.getBoolean("is_adhan_enabled", true)
@@ -287,7 +299,9 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
             prefs.getString("loc_name", "") ?: "",
             prefs.getString("loc_country", "") ?: "",
             lat, lng,
-            prefs.getString("loc_tz", null) ?: TimeZone.getDefault().id
+            // Localização automática segue sempre o fuso do telefone
+            prefs.getString("loc_tz", null)?.takeIf { prefs.getBoolean("loc_manual", false) }
+                ?: TimeZone.getDefault().id
         )
     }
 
@@ -1006,8 +1020,48 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         audioPlayer.stop()
     }
 
-    fun downloadAudio(url: String, fileName: String, title: String) {
-        audioPlayer.downloadAudio(url, fileName, title)
+    // --- SURAHS OFFLINE ---
+    /** Atualiza a lista e continua a acompanhar enquanto houver downloads a decorrer. */
+    fun refreshDownloads() {
+        if (downloadWatcher?.isActive == true) return
+        downloadWatcher = viewModelScope.launch {
+            do {
+                val list = withContext(Dispatchers.IO) { QuranDownloads.list(getApplication()) }
+                _quranDownloads.value = list
+                val pending = list.any { !it.ready }
+                if (pending) delay(1_000)
+            } while (pending)
+        }
+    }
+
+    fun downloadSurah(url: String, reciterId: Int, surah: Int, title: String) {
+        val started = QuranDownloads.start(getApplication(), url, reciterId, surah, title)
+        Toast.makeText(
+            getApplication(),
+            if (started) "Download iniciado: $title" else "Não foi possível iniciar o download",
+            Toast.LENGTH_SHORT
+        ).show()
+        downloadWatcher?.cancel()
+        refreshDownloads()
+    }
+
+    fun deleteSurahDownload(reciterId: Int, surah: Int) {
+        audioPlayer.stop()
+        QuranDownloads.delete(getApplication(), reciterId, surah)
+        downloadWatcher?.cancel()
+        refreshDownloads()
+    }
+
+    /** Toca o ficheiro guardado, se existir; senão toca pela internet. */
+    fun playSurah(url: String, reciterId: Int, surah: Int, title: String, subtitle: String) {
+        val source = QuranDownloads.localPath(getApplication(), reciterId, surah) ?: url
+        playAudio(source, title, subtitle, "surah_${surah}_$reciterId")
+    }
+
+    /** Abre uma surah descarregada com o mesmo recitador do ficheiro. */
+    fun openDownloadedSurah(reciterId: Int, surah: Int) {
+        _uiState.update { it.copy(selectedReciterId = reciterId) }
+        openSurah(surah)
     }
 
     override fun onCleared() {

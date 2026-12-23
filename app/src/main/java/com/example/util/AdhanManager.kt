@@ -211,7 +211,9 @@ object AdhanAlarmScheduler {
 
         val lat = prefs.getString("loc_lat", null)?.toDoubleOrNull() ?: return
         val lng = prefs.getString("loc_lng", null)?.toDoubleOrNull() ?: return
-        val tz = TimeZone.getTimeZone(prefs.getString("loc_tz", null) ?: TimeZone.getDefault().id)
+        // Localização automática segue o relógio/fuso do telefone
+        val savedTz = prefs.getString("loc_tz", null)?.takeIf { prefs.getBoolean("loc_manual", false) }
+        val tz = savedTz?.let { TimeZone.getTimeZone(it) } ?: TimeZone.getDefault()
         val method = prefs.getString("calc_method", "MuslimWorldLeague") ?: "MuslimWorldLeague"
         val madhab = prefs.getString("madhab", "Shafi") ?: "Shafi"
         val advance = prefs.getInt("adhan_advance_minutes", 0)
@@ -297,7 +299,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         if (intent.action == AdhanAlarmScheduler.ACTION_REMINDER) {
             // O adhan toca N minutos antes da salah
             prefs.edit().putLong(playedKey, prayerAt).apply()
-            AdhanService.start(context, prayerKey, prayerTime)
+            AdhanService.start(context, prayerKey, prayerTime, advance)
         } else if (kotlin.math.abs(prefs.getLong(playedKey, 0L) - prayerAt) < 90_000L) {
             // Já tocou com antecedência: na hora certa só notifica
             AdhanNotifications.showPrayerTime(context, prayerKey, prayerTime)

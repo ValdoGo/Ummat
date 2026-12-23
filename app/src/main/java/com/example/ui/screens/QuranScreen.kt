@@ -28,7 +28,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
@@ -230,7 +232,7 @@ private fun SurahDirectoryView(
             verticalAlignment = Alignment.CenterVertically
         ) {
             SecondaryTabRow(
-                selectedTabIndex = if (uiState.quranViewMode == QuranViewMode.SURAHS) 0 else 1,
+                selectedTabIndex = uiState.quranViewMode.ordinal,
                 containerColor = MaterialTheme.colorScheme.surface,
                 contentColor = goldAccent,
                 modifier = Modifier.weight(1f)
@@ -238,14 +240,24 @@ private fun SurahDirectoryView(
                 Tab(
                     selected = uiState.quranViewMode == QuranViewMode.SURAHS,
                     onClick = { viewModel.setQuranViewMode(QuranViewMode.SURAHS) },
-                    text = { Text("Surahs (114)", fontWeight = FontWeight.SemiBold) },
+                    text = { Text("Surahs", fontWeight = FontWeight.SemiBold) },
                     selectedContentColor = goldAccent,
                     unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Tab(
                     selected = uiState.quranViewMode == QuranViewMode.JUZ,
                     onClick = { viewModel.setQuranViewMode(QuranViewMode.JUZ) },
-                    text = { Text("Juz (30)", fontWeight = FontWeight.SemiBold) },
+                    text = { Text("Juz", fontWeight = FontWeight.SemiBold) },
+                    selectedContentColor = goldAccent,
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Tab(
+                    selected = uiState.quranViewMode == QuranViewMode.OFFLINE,
+                    onClick = {
+                        viewModel.setQuranViewMode(QuranViewMode.OFFLINE)
+                        viewModel.refreshDownloads()
+                    },
+                    text = { Text("Offline", fontWeight = FontWeight.SemiBold) },
                     selectedContentColor = goldAccent,
                     unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -338,6 +350,8 @@ private fun SurahDirectoryView(
                 }
                 item { Spacer(modifier = Modifier.height(30.dp)) }
             }
+        } else if (uiState.quranViewMode == QuranViewMode.OFFLINE) {
+            OfflineSurahList(viewModel)
         } else {
             // Juz list 1..30
             LazyColumn(
@@ -352,6 +366,65 @@ private fun SurahDirectoryView(
                     )
                 }
                 item { Spacer(modifier = Modifier.height(30.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OfflineSurahList(viewModel: IslamicViewModel) {
+    val uiState by viewModel.uiState.collectAsState()
+    val downloads by viewModel.quranDownloads.collectAsState()
+    val playbackState by viewModel.playbackState.collectAsState()
+    val currentTrack by viewModel.currentTrack.collectAsState()
+    val colors = MaterialTheme.colorScheme
+
+    if (downloads.isEmpty()) {
+        Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+            Text(
+                "Ainda não há surahs guardadas.\nAbra uma surah e toque no botão de download.",
+                textAlign = TextAlign.Center, color = colors.onSurfaceVariant
+            )
+        }
+        return
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        items(downloads, key = { "${it.reciterId}_${it.surah}" }) { item ->
+            val name = uiState.quranSurahs.firstOrNull { it.number == item.surah }?.name_english ?: "Surah ${item.surah}"
+            val reciter = viewModel.popularReciters.firstOrNull { it.id == item.reciterId }?.name ?: ""
+            val playing = currentTrack?.id == "surah_${item.surah}_${item.reciterId}" && playbackState == PlaybackState.PLAYING
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(enabled = item.ready) { viewModel.openDownloadedSurah(item.reciterId, item.surah) },
+                colors = CardDefaults.cardColors(containerColor = colors.surface),
+                border = BorderStroke(1.dp, colors.outline)
+            ) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${item.surah}. $name", fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                        Text(
+                            if (item.ready) "$reciter • ${item.sizeBytes / (1024 * 1024)} MB" else "A baixar… ${item.percent}%",
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant
+                        )
+                    }
+                    if (item.ready) {
+                        IconButton(onClick = {
+                            viewModel.playSurah("", item.reciterId, item.surah, "Surah $name", "Recitação ($reciter)")
+                        }) {
+                            Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Ouvir", tint = colors.primary)
+                        }
+                    }
+                    IconButton(onClick = { viewModel.deleteSurahDownload(item.reciterId, item.surah) }) {
+                        Icon(Icons.Default.Delete, "Apagar download", tint = colors.onSurfaceVariant)
+                    }
+                }
             }
         }
     }
@@ -533,6 +606,9 @@ private fun SurahReaderView(
             else -> detail.audio.firstOrNull()?.surah_audio ?: "https://download.quranicaudio.com/quran/mishaari_raashid_al_3afaasee/$pad.mp3"
         }
 
+    val downloads by viewModel.quranDownloads.collectAsState()
+    val download = downloads.firstOrNull { it.surah == surahNumber && it.reciterId == selectedReciterId }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -590,11 +666,12 @@ private fun SurahReaderView(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(24.dp))
                                     .clickable {
-                                        viewModel.playAudio(
+                                        viewModel.playSurah(
                                             url = surahAudioUrl,
+                                            reciterId = selectedReciterId,
+                                            surah = surahNumber,
                                             title = "Surah $surahNameEnglish",
-                                            subtitle = "Recitação ($reciterName)",
-                                            id = "surah_${surahNumber}_$selectedReciterId"
+                                            subtitle = "Recitação ($reciterName)"
                                         )
                                     },
                                 colors = CardDefaults.cardColors(containerColor = if (isPlayingThisSurah) emeraldAccent else goldAccent)
@@ -630,9 +707,10 @@ private fun SurahReaderView(
                             // Download Button
                             IconButton(
                                 onClick = {
-                                    viewModel.downloadAudio(
+                                    if (download == null) viewModel.downloadSurah(
                                         url = surahAudioUrl,
-                                        fileName = "Surah_${surahNumber}_$surahNameEnglish",
+                                        reciterId = selectedReciterId,
+                                        surah = surahNumber,
                                         title = "Surah $surahNameEnglish"
                                     )
                                 },
@@ -640,12 +718,16 @@ private fun SurahReaderView(
                                     .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                                     .size(40.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Download,
-                                    contentDescription = "Baixar Áudio",
-                                    tint = goldAccent,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                                if (download != null && !download.ready) {
+                                    Text("${download.percent}%", fontSize = 11.sp, color = goldAccent)
+                                } else {
+                                    Icon(
+                                        imageVector = if (download?.ready == true) Icons.Default.CheckCircle else Icons.Default.Download,
+                                        contentDescription = if (download?.ready == true) "Disponível offline" else "Baixar Áudio",
+                                        tint = goldAccent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         }
                     }

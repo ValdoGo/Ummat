@@ -177,7 +177,7 @@ class MainActivity : ComponentActivity() {
                             AlertDialog(
                                 onDismissRequest = {},
                                 icon = { Icon(Icons.Default.Mosque, contentDescription = null) },
-                                title = { Text(AdhanNotifications.title(this@MainActivity, adhan.prayerKey)) },
+                                title = { Text(AdhanNotifications.title(this@MainActivity, adhan.prayerKey, adhan.minutesBefore)) },
                                 text = { Text("Horário: ${adhan.prayerTime}") },
                                 confirmButton = {
                                     Button(onClick = { AdhanService.stop(this@MainActivity) }) {

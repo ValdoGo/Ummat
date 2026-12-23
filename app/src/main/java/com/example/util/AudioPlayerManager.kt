@@ -1,11 +1,8 @@
 package com.example.util
 
-import android.app.DownloadManager
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
-import android.net.Uri
-import android.os.Environment
 import android.widget.Toast
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -121,31 +118,6 @@ class AudioPlayerManager(private val context: Context) {
             e.printStackTrace()
         } finally {
             _playbackState.value = PlaybackState.IDLE
-        }
-    }
-
-    fun downloadAudio(url: String, fileName: String, title: String) {
-        try {
-            val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
-            if (downloadManager == null) {
-                Toast.makeText(context, "Gerenciador de download não disponível", Toast.LENGTH_SHORT).show()
-                return
-            }
-
-            val cleanFileName = fileName.replace(Regex("[^a-zA-Z0-9_.-]"), "_") + ".mp3"
-            val request = DownloadManager.Request(Uri.parse(url)).apply {
-                setTitle(title)
-                setDescription("Baixando recitação do Alcorão")
-                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, cleanFileName)
-                setAllowedOverMetered(true)
-                setAllowedOverRoaming(true)
-            }
-            downloadManager.enqueue(request)
-            Toast.makeText(context, "Download iniciado: $title", Toast.LENGTH_LONG).show()
-        } catch (e: Exception) {
-            e.printStackTrace()
-            Toast.makeText(context, "Não foi possível iniciar o download: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
         }
     }
 }

@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-data class ActiveAdhan(val prayerKey: String, val prayerTime: String)
+data class ActiveAdhan(val prayerKey: String, val prayerTime: String, val minutesBefore: Int = 0)
 
 object AdhanState {
     internal val current = MutableStateFlow<ActiveAdhan?>(null)
@@ -57,9 +57,16 @@ object AdhanNotifications {
         return AppLanguage.values().firstOrNull { it.name == saved } ?: AppLanguage.PORTUGUESE
     }
 
-    fun title(context: Context, prayerKey: String): String {
+    fun title(context: Context, prayerKey: String, minutesBefore: Int = 0): String {
         val lang = language(context)
         val name = TranslationHelper.translatePrayerName(prayerKey, lang)
+        if (minutesBefore > 0) return when (lang) {
+            AppLanguage.PORTUGUESE -> "Faltam $minutesBefore min para a oração de $name"
+            AppLanguage.ENGLISH -> "$minutesBefore min until $name prayer"
+            AppLanguage.FRENCH -> "Plus que $minutesBefore min avant la prière de $name"
+            AppLanguage.ARABIC -> "بقي $minutesBefore دقيقة على صلاة $name"
+            AppLanguage.SPANISH -> "Faltan $minutesBefore min para la oración de $name"
+        }
         return when (lang) {
             AppLanguage.PORTUGUESE -> "Está na hora da oração de $name"
             AppLanguage.ENGLISH -> "It is time for $name prayer"
@@ -83,14 +90,14 @@ object AdhanNotifications {
             .setContentIntent(openApp)
     }
 
-    fun playing(context: Context, prayerKey: String, prayerTime: String): Notification {
+    fun playing(context: Context, prayerKey: String, prayerTime: String, minutesBefore: Int = 0): Notification {
         val stop = PendingIntent.getService(
             context, 1,
             Intent(context, AdhanService::class.java).setAction(AdhanService.ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return base(context, PLAYING_CHANNEL)
-            .setContentTitle(title(context, prayerKey))
+            .setContentTitle(title(context, prayerKey, minutesBefore))
             .setContentText("Horário: $prayerTime • Toque em Parar para silenciar")
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setOngoing(true)
@@ -115,10 +122,8 @@ object AdhanNotifications {
     fun showPrayerTime(context: Context, prayerKey: String, prayerTime: String) =
         showInfo(context, title(context, prayerKey), "Horário: $prayerTime")
 
-    fun showReminder(context: Context, prayerKey: String, prayerTime: String, minutes: Int) {
-        val name = TranslationHelper.translatePrayerName(prayerKey, language(context))
-        showInfo(context, "Faltam $minutes min para $name", "Horário: $prayerTime")
-    }
+    fun showReminder(context: Context, prayerKey: String, prayerTime: String, minutes: Int) =
+        showInfo(context, title(context, prayerKey, minutes), "Horário: $prayerTime")
 }
 
 class AdhanService : Service() {
@@ -136,7 +141,8 @@ class AdhanService : Service() {
         }
         val prayerTime = intent.getStringExtra("prayer_time") ?: ""
 
-        val notification = AdhanNotifications.playing(this, prayerKey, prayerTime)
+        val minutesBefore = intent.getIntExtra("minutes_before", 0)
+        val notification = AdhanNotifications.playing(this, prayerKey, prayerTime, minutesBefore)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
@@ -153,7 +159,7 @@ class AdhanService : Service() {
             return START_NOT_STICKY
         }
 
-        AdhanState.current.value = ActiveAdhan(prayerKey, prayerTime)
+        AdhanState.current.value = ActiveAdhan(prayerKey, prayerTime, minutesBefore)
         handler.removeCallbacks(timeout)
         handler.postDelayed(timeout, MAX_DURATION_MS)
         play()
@@ -224,7 +230,11 @@ class AdhanService : Service() {
 
     private fun finishWithNotice() {
         AdhanState.current.value?.let {
-            AdhanNotifications.showPrayerTime(this, it.prayerKey, it.prayerTime)
+            if (it.minutesBefore > 0) {
+                AdhanNotifications.showReminder(this, it.prayerKey, it.prayerTime, it.minutesBefore)
+            } else {
+                AdhanNotifications.showPrayerTime(this, it.prayerKey, it.prayerTime)
+            }
         }
         stopSelf()
     }
@@ -241,10 +251,11 @@ class AdhanService : Service() {
         private const val MAX_DURATION_MS = 6 * 60_000L
         const val ACTION_STOP = "com.example.ACTION_STOP_ADHAN"
 
-        fun start(context: Context, prayerKey: String, prayerTime: String) {
+        fun start(context: Context, prayerKey: String, prayerTime: String, minutesBefore: Int = 0) {
             val intent = Intent(context, AdhanService::class.java)
                 .putExtra("prayer_key", prayerKey)
                 .putExtra("prayer_time", prayerTime)
+                .putExtra("minutes_before", minutesBefore)
             try {
                 ContextCompat.startForegroundService(context, intent)
             } catch (e: Exception) {
