@@ -17,7 +17,11 @@ data class AdhanReciterOption(
     val origin: String,
     /** Asset path relative to assets/, e.g. adhans/adhan1.mp3 */
     val assetPath: String
-)
+) {
+    /** Compat: old UI used audioUrl — agora offline via assetPath */
+    val audioUrl: String get() = "asset:///$assetPath"
+    val localFileName: String get() = assetPath.substringAfterLast('/')
+}
 
 object AdhanAudioData {
     /**
@@ -25,19 +29,19 @@ object AdhanAudioData {
      * adhan1 = ficheiro 8e9025f379f2 (default)
      */
     val options = listOf(
-        AdhanReciterOption("adhan1", "Adhan 1", "Padrão", "adhans/adhan1.mp3"),
-        AdhanReciterOption("adhan2", "Adhan 2", "Voz 2", "adhans/adhan2.mp3"),
-        AdhanReciterOption("adhan3", "Adhan 3", "Voz 3", "adhans/adhan3.mp3"),
-        AdhanReciterOption("adhan4", "Adhan 4", "Voz 4", "adhans/adhan4.mp3"),
-        AdhanReciterOption("adhan5", "Adhan 5", "Voz 5", "adhans/adhan5.mp3"),
-        AdhanReciterOption("adhan6", "Adhan 6", "Voz 6", "adhans/adhan6.mp3"),
-        AdhanReciterOption("adhan7", "Adhan 7", "Voz 7", "adhans/adhan7.mp3"),
-        AdhanReciterOption("adhan8", "Adhan 8", "Voz 8", "adhans/adhan8.mp3"),
-        AdhanReciterOption("adhan9", "Adhan 9", "Voz 9", "adhans/adhan9.mp3"),
-        AdhanReciterOption("adhan10", "Adhan 10", "Voz 10", "adhans/adhan10.mp3"),
-        AdhanReciterOption("adhan11", "Adhan 11", "Voz 11", "adhans/adhan11.mp3"),
-        AdhanReciterOption("adhan12", "Adhan 12", "Voz 12", "adhans/adhan12.mp3"),
-        AdhanReciterOption("adhan13", "Adhan 13", "Voz 13", "adhans/adhan13.mp3")
+        AdhanReciterOption("adhan1", "Adhan 1", "Offline", "adhans/adhan1.mp3"),
+        AdhanReciterOption("adhan2", "Adhan 2", "Offline", "adhans/adhan2.mp3"),
+        AdhanReciterOption("adhan3", "Adhan 3", "Offline", "adhans/adhan3.mp3"),
+        AdhanReciterOption("adhan4", "Adhan 4", "Offline", "adhans/adhan4.mp3"),
+        AdhanReciterOption("adhan5", "Adhan 5", "Offline", "adhans/adhan5.mp3"),
+        AdhanReciterOption("adhan6", "Adhan 6", "Offline", "adhans/adhan6.mp3"),
+        AdhanReciterOption("adhan7", "Adhan 7", "Offline", "adhans/adhan7.mp3"),
+        AdhanReciterOption("adhan8", "Adhan 8", "Offline", "adhans/adhan8.mp3"),
+        AdhanReciterOption("adhan9", "Adhan 9", "Offline", "adhans/adhan9.mp3"),
+        AdhanReciterOption("adhan10", "Adhan 10", "Offline", "adhans/adhan10.mp3"),
+        AdhanReciterOption("adhan11", "Adhan 11", "Offline", "adhans/adhan11.mp3"),
+        AdhanReciterOption("adhan12", "Adhan 12", "Offline", "adhans/adhan12.mp3"),
+        AdhanReciterOption("adhan13", "Adhan 13", "Offline", "adhans/adhan13.mp3")
     )
 
     const val DEFAULT_ID = "adhan1"
@@ -45,7 +49,7 @@ object AdhanAudioData {
     fun getOptionById(id: String): AdhanReciterOption {
         return options.firstOrNull {
             it.id.equals(id, ignoreCase = true) || it.name.equals(id, ignoreCase = true)
-        } ?: options.first() // adhan1 default
+        } ?: options.first()
     }
 
     fun openAsset(context: Context, option: AdhanReciterOption): AssetFileDescriptor? {
@@ -66,11 +70,14 @@ object AdhanAudioData {
     }
 }
 
-/** Mantido por compatibilidade — já não descarrega da internet. */
 object AdhanOfflineManager {
     fun prefetchSelectedAndAllAdhans(context: Context) {
-        // No-op: áudios vêm embutidos no APK
         Log.d("AdhanOfflineManager", "Adhans offline via assets (sem download)")
+    }
+
+    /** Compat: já não descarrega — áudio está no APK */
+    suspend fun downloadAdhan(context: Context, option: AdhanReciterOption): Boolean {
+        return AdhanAudioData.isAssetAvailable(context, option)
     }
 }
 
