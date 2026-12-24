@@ -8,12 +8,16 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import com.example.data.repository.OfflineQuran
+import com.example.data.repository.QuranDataStore
 import java.io.File
 
 /** Leitor da aba MP3. Continua a tocar ao mudar de ecrã. */
@@ -35,8 +39,20 @@ object Mp3Player {
     var sleepMinutes by mutableIntStateOf(0)
         private set
 
+    /** Nomes mostrados na notificação. */
+    var title = ""
+        private set
+    var subtitle = ""
+        private set
+
+    /** O serviço em segundo plano acompanha as mudanças por aqui. */
+    var onChange: (() -> Unit)? = null
+
     private var player: MediaPlayer? = null
     private var prepared = false
+    private var wantPlay = false
+    private var appContext: Context? = null
+    private var names: List<String> = emptyList()
     private val handler = Handler(Looper.getMainLooper())
     private val sleep = Runnable {
         pause()
@@ -52,12 +68,18 @@ object Mp3Player {
 
     /** Copia a Al-Fatiha do 1.º reciter, que vem dentro do APK, para a pasta dos downloads. */
     fun installBundled(context: Context) {
+        // Só uma vez: se o utilizador a apagar, não volta a aparecer.
+        val prefs = context.getSharedPreferences("ummah_prefs", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("mp3_fatiha_installed", false)) return
         val target = QuranDownloads.file(context, 1, 1)
-        if (target.exists()) return
+        if (target.exists()) {
+            prefs.edit().putBoolean("mp3_fatiha_installed", true).apply()
+            return
+        }
         runCatching {
             val temp = File(target.parentFile, "bundled.tmp")
             context.assets.open("mp3/r1_s1.mp3").use { input -> temp.outputStream().use { input.copyTo(it) } }
-            temp.renameTo(target)
+            if (temp.renameTo(target)) prefs.edit().putBoolean("mp3_fatiha_installed", true).apply()
         }
     }
 
@@ -70,9 +92,12 @@ object Mp3Player {
         surah = newSurah
         reciter = newReciter
         loading = true
-        val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        @Suppress("DEPRECATION")
-        audio.requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+        wantPlay = true
+        appContext = app
+        if (names.isEmpty()) names = OfflineQuran(app).surahs().map { it.name_english }
+        title = names[newSurah - 1]
+        subtitle = QuranDataStore.popularReciters.firstOrNull { it.id == newReciter }?.name ?: ""
+        startService(app)
         try {
             player = MediaPlayer().apply {
                 setAudioAttributes(
@@ -81,12 +106,13 @@ object Mp3Player {
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build()
                 )
+                setWakeMode(app, PowerManager.PARTIAL_WAKE_LOCK)
                 setDataSource(local ?: QuranDownloads.audioUrl(newReciter, newSurah))
                 setOnPreparedListener {
                     prepared = true
                     loading = false
                     Mp3Player.duration = it.duration
-                    Mp3Player.resume()
+                    if (wantPlay) Mp3Player.resume() else changed()
                 }
                 setOnCompletionListener {
                     if (repeat) {
@@ -94,6 +120,7 @@ object Mp3Player {
                         Mp3Player.resume()
                     } else {
                         playing = false
+                        changed()
                         if (surah < 114) Mp3Player.open(app, surah + 1, reciter)
                     }
                 }
@@ -108,20 +135,47 @@ object Mp3Player {
             release()
             Toast.makeText(app, "Não foi possível reproduzir o áudio", Toast.LENGTH_SHORT).show()
         }
+        changed()
         return true
     }
 
-    private fun resume() {
+    fun resume() {
         val current = player ?: return
+        wantPlay = true
         if (!prepared) return
+        val app = appContext ?: return
+        val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        @Suppress("DEPRECATION")
+        audio.requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+        startService(app)
         current.start()
         runCatching { current.playbackParams = current.playbackParams.setSpeed(speed) }
         playing = true
+        changed()
     }
 
     fun pause() {
+        wantPlay = false
         if (prepared && player?.isPlaying == true) player?.pause()
         playing = false
+        changed()
+    }
+
+    /** Fecha o leitor (botão da notificação). */
+    fun stop() {
+        release()
+        surah = 0
+        changed()
+    }
+
+    private fun startService(context: Context) {
+        if (Mp3Service.running) return
+        // Falha se a app estiver em segundo plano; o áudio toca na mesma.
+        runCatching { ContextCompat.startForegroundService(context, Mp3Service.intent(context)) }
+    }
+
+    private fun changed() {
+        onChange?.invoke()
     }
 
     fun toggle() {
@@ -132,6 +186,7 @@ object Mp3Player {
         if (!prepared) return
         position = milliseconds.coerceIn(0, duration)
         player?.seekTo(position)
+        changed()
     }
 
     fun refreshPosition() {
@@ -167,5 +222,6 @@ object Mp3Player {
         loading = false
         position = 0
         duration = 0
+        changed()
     }
 }

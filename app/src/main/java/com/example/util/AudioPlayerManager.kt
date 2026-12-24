@@ -2,6 +2,7 @@ package com.example.util
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.widget.Toast
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +28,16 @@ class AudioPlayerManager(private val context: Context) {
 
     private var mediaPlayer: MediaPlayer? = null
 
+    private val focus = AudioManager.OnAudioFocusChangeListener { if (it < 0) pause() }
+
+    /** Pausa o MP3 e pede o áudio; o adhan ou uma chamada voltam a pausar este leitor. */
+    private fun takeAudio() {
+        Mp3Player.pause()
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        @Suppress("DEPRECATION")
+        audio.requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+    }
+
     private val _playbackState = MutableStateFlow(PlaybackState.IDLE)
     val playbackState: StateFlow<PlaybackState> = _playbackState.asStateFlow()
 
@@ -40,6 +51,7 @@ class AudioPlayerManager(private val context: Context) {
                 _playbackState.value = PlaybackState.PAUSED
                 return
             } else if (_playbackState.value == PlaybackState.PAUSED) {
+                takeAudio()
                 mediaPlayer?.start()
                 _playbackState.value = PlaybackState.PLAYING
                 return
@@ -47,6 +59,7 @@ class AudioPlayerManager(private val context: Context) {
         }
 
         stop()
+        takeAudio()
         _currentTrack.value = track
         _playbackState.value = PlaybackState.BUFFERING
 
@@ -66,8 +79,11 @@ class AudioPlayerManager(private val context: Context) {
                     setDataSource(track.url)
                 }
                 setOnPreparedListener { mp ->
-                    mp.start()
-                    _playbackState.value = PlaybackState.PLAYING
+                    // Pode ter sido pausado enquanto carregava.
+                    if (_playbackState.value != PlaybackState.PAUSED) {
+                        mp.start()
+                        _playbackState.value = PlaybackState.PLAYING
+                    }
                 }
                 setOnCompletionListener {
                     _playbackState.value = PlaybackState.IDLE
@@ -88,7 +104,9 @@ class AudioPlayerManager(private val context: Context) {
 
     fun pause() {
         try {
-            if (mediaPlayer?.isPlaying == true) {
+            if (_playbackState.value == PlaybackState.BUFFERING) {
+                _playbackState.value = PlaybackState.PAUSED
+            } else if (mediaPlayer?.isPlaying == true) {
                 mediaPlayer?.pause()
                 _playbackState.value = PlaybackState.PAUSED
             }
@@ -100,6 +118,7 @@ class AudioPlayerManager(private val context: Context) {
     fun resume() {
         try {
             if (mediaPlayer != null && _playbackState.value == PlaybackState.PAUSED) {
+                takeAudio()
                 mediaPlayer?.start()
                 _playbackState.value = PlaybackState.PLAYING
             }

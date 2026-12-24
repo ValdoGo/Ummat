@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.data.model.SurahMeta
 import com.example.data.repository.QuranDataStore
 import com.example.ui.IslamicViewModel
 import com.example.util.Mp3Player
@@ -49,10 +50,13 @@ fun QuranHub(viewModel: IslamicViewModel, onBack: () -> Unit) {
     val state by viewModel.uiState.collectAsState()
     var mp3 by rememberSaveable { mutableStateOf(false) }
     val reading = state.selectedSurahDetail != null || state.selectedJuzData != null
+    // Dentro de uma página (PDF, Digital ou leitor MP3) o seletor esconde-se para dar espaço.
+    var insideReading by remember { mutableStateOf(false) }
+    var insidePlayer by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
 
     Column(Modifier.fillMaxSize().background(colors.background)) {
-        if (!reading) {
+        if (!reading && !(if (mp3) insidePlayer else insideReading)) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -81,16 +85,26 @@ fun QuranHub(viewModel: IslamicViewModel, onBack: () -> Unit) {
         }
         Box(Modifier.weight(1f)) {
             if (mp3 && !reading) {
-                Mp3Screen(onPlay = { viewModel.stopAudio() }, onBack = { mp3 = false })
+                Mp3Screen(
+                    surahs = state.quranSurahs,
+                    onPlay = { viewModel.stopAudio() },
+                    onFullPlayer = { insidePlayer = it },
+                    onBack = { mp3 = false }
+                )
             } else {
-                QuranScreen(viewModel = viewModel, onBack = onBack)
+                QuranScreen(viewModel = viewModel, onBack = onBack, onInside = { insideReading = it })
             }
         }
     }
 }
 
 @Composable
-private fun Mp3Screen(onPlay: () -> Unit, onBack: () -> Unit) {
+private fun Mp3Screen(
+    surahs: List<SurahMeta>,
+    onPlay: () -> Unit,
+    onFullPlayer: (Boolean) -> Unit,
+    onBack: () -> Unit
+) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val prefs = remember { context.getSharedPreferences("ummah_prefs", 0) }
@@ -118,7 +132,12 @@ private fun Mp3Screen(onPlay: () -> Unit, onBack: () -> Unit) {
         }
     }
 
-    val surahs = QuranDataStore.surahsList
+    if (surahs.size < 114) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
+    val showPlayer = fullPlayer && Mp3Player.surah > 0
+    LaunchedEffect(showPlayer) { onFullPlayer(showPlayer) }
     val reciterName = { id: Int -> QuranDataStore.popularReciters.firstOrNull { it.id == id }?.name ?: "" }
     val saved = downloads.filter { it.reciterId == reciter }.associateBy { it.surah }
 
@@ -143,7 +162,7 @@ private fun Mp3Screen(onPlay: () -> Unit, onBack: () -> Unit) {
 
     BackHandler { if (fullPlayer) fullPlayer = false else onBack() }
 
-    if (fullPlayer && Mp3Player.surah > 0) {
+    if (showPlayer) {
         val current = Mp3Player.surah
         val who = Mp3Player.reciter
         val item = downloads.firstOrNull { it.surah == current && it.reciterId == who }
@@ -356,7 +375,8 @@ private fun OfflineDialog(onDismiss: () -> Unit, onSaved: () -> Unit) {
 
 private fun clock(milliseconds: Int): String {
     val seconds = milliseconds / 1000
-    return "%d:%02d".format(seconds / 60, seconds % 60)
+    return if (seconds >= 3600) "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
+    else "%d:%02d".format(seconds / 60, seconds % 60)
 }
 
 @Composable

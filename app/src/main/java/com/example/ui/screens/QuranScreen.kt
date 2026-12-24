@@ -92,7 +92,8 @@ import com.example.util.QuranDownloads
 fun QuranScreen(
     viewModel: IslamicViewModel,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onInside: (Boolean) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val playbackState by viewModel.playbackState.collectAsState()
@@ -106,6 +107,7 @@ fun QuranScreen(
     var mode by rememberSaveable { mutableStateOf("") }
     val reading = uiState.selectedSurahDetail != null || uiState.selectedJuzData != null
     LaunchedEffect(reading) { if (reading) mode = "digital" }
+    LaunchedEffect(mode, reading) { onInside(reading || mode != "") }
 
     if (!reading && mode == "pdf") {
         MushafScreen(surahs = uiState.quranSurahs, onBack = { mode = "" })

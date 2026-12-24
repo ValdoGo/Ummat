@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
@@ -160,11 +161,18 @@ class AdhanService : Service() {
         }
 
         AdhanState.current.value = ActiveAdhan(prayerKey, prayerTime, minutesBefore)
+        // O adhan cala o Qur'an: o MP3 diretamente, o resto através do foco de áudio.
+        Mp3Player.pause()
+        @Suppress("DEPRECATION")
+        (getSystemService(Context.AUDIO_SERVICE) as AudioManager)
+            .requestAudioFocus(focus, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
         handler.removeCallbacks(timeout)
         handler.postDelayed(timeout, MAX_DURATION_MS)
         play()
         return START_NOT_STICKY
     }
+
+    private val focus = AudioManager.OnAudioFocusChangeListener { }
 
     private fun play() {
         val soundId = getSharedPreferences(AdhanAlarmScheduler.PREFS_NAME, Context.MODE_PRIVATE)
@@ -242,6 +250,8 @@ class AdhanService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(timeout)
         releasePlayer()
+        @Suppress("DEPRECATION")
+        (getSystemService(Context.AUDIO_SERVICE) as AudioManager).abandonAudioFocus(focus)
         AdhanState.current.value = null
         super.onDestroy()
     }
