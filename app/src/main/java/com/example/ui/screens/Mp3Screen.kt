@@ -167,9 +167,10 @@ private fun Mp3Screen(
         val who = Mp3Player.reciter
         val item = downloads.firstOrNull { it.surah == current && it.reciterId == who }
         FullPlayer(
-            title = surahs[current - 1].name_english,
-            arabic = surahs[current - 1].name_arabic,
+            surah = surahs[current - 1],
             reciter = reciterName(who),
+            reciterInitial = QuranDataStore.popularReciters.firstOrNull { it.id == who }
+                ?.name_arabic?.take(1) ?: "",
             download = item,
             onClose = { fullPlayer = false },
             onToggle = { play(current, who) },
@@ -373,105 +374,8 @@ private fun OfflineDialog(onDismiss: () -> Unit, onSaved: () -> Unit) {
     }
 }
 
-private fun clock(milliseconds: Int): String {
+internal fun clock(milliseconds: Int): String {
     val seconds = milliseconds / 1000
     return if (seconds >= 3600) "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
     else "%d:%02d".format(seconds / 60, seconds % 60)
-}
-
-@Composable
-private fun FullPlayer(
-    title: String,
-    arabic: String,
-    reciter: String,
-    download: QuranDownload?,
-    onClose: () -> Unit,
-    onToggle: () -> Unit,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    onDownload: () -> Unit,
-    onReciter: () -> Unit
-) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(playerColor())
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 8.dp)
-            .testTag("mp3_full_player"),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        IconButton(onClick = onClose, modifier = Modifier.align(Alignment.Start)) {
-            Icon(Icons.Default.KeyboardArrowDown, "Fechar leitor", tint = Color.White)
-        }
-        Box(Modifier.size(210.dp).clip(CircleShape).background(Color(0xFF0B6E4F)), contentAlignment = Alignment.Center) {
-            Text(arabic, color = Color.White, fontSize = 40.sp, textAlign = TextAlign.Center)
-        }
-        Spacer(Modifier.height(18.dp))
-        Text(title, color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-        Text(reciter, color = Color.White.copy(alpha = 0.7f))
-        Slider(
-            value = Mp3Player.position.toFloat(),
-            onValueChange = { Mp3Player.seek(it.toInt()) },
-            valueRange = 0f..Mp3Player.duration.coerceAtLeast(1).toFloat(),
-            colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold)
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(clock(Mp3Player.position), color = Color.White, fontSize = 12.sp)
-            Text(clock(Mp3Player.duration), color = Color.White, fontSize = 12.sp)
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, "Surah anterior", tint = Color.White) }
-            IconButton(onClick = { Mp3Player.seek(Mp3Player.position - 10_000) }) {
-                Icon(Icons.Default.Replay10, "Recuar 10 segundos", tint = Color.White, modifier = Modifier.size(36.dp))
-            }
-            Box(Modifier.size(76.dp).clip(CircleShape).background(Gold).clickable { onToggle() }, contentAlignment = Alignment.Center) {
-                if (Mp3Player.loading) {
-                    CircularProgressIndicator(color = Color(0xFF053B2E))
-                } else {
-                    Icon(
-                        if (Mp3Player.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        "Tocar ou pausar", tint = Color(0xFF053B2E), modifier = Modifier.size(42.dp)
-                    )
-                }
-            }
-            IconButton(onClick = { Mp3Player.seek(Mp3Player.position + 10_000) }) {
-                Icon(Icons.Default.Forward10, "Adiantar 10 segundos", tint = Color.White, modifier = Modifier.size(36.dp))
-            }
-            IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, "Surah seguinte", tint = Color.White) }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Option(Icons.Default.Speed, "${Mp3Player.speed}x", false) { Mp3Player.nextSpeed() }
-            Option(Icons.Default.Repeat, "Repetir", Mp3Player.repeat) { Mp3Player.repeat = !Mp3Player.repeat }
-            val sleep = Mp3Player.sleepMinutes
-            Option(Icons.Default.Bedtime, if (sleep == 0) "Temporizador" else "$sleep min", sleep > 0) { Mp3Player.nextSleep() }
-            val label = when {
-                download == null -> "Baixar"
-                download.ready -> "Baixado"
-                else -> "${download.percent}%"
-            }
-            Option(if (download?.ready == true) Icons.Default.CheckCircle else Icons.Default.Download, label, download?.ready == true, onDownload)
-        }
-        TextButton(onClick = onReciter) { Text("Mudar de reciter", color = Color.White) }
-    }
-}
-
-@Composable
-private fun Option(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
-    Column(
-        Modifier
-            .width(76.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color.White.copy(alpha = 0.10f))
-            .clickable { onClick() }
-            .padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(icon, null, tint = if (active) Gold else Color.White)
-        Text(label, color = if (active) Gold else Color.White, fontSize = 10.sp, maxLines = 1)
-    }
 }

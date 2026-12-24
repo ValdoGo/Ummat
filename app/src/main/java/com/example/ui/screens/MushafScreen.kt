@@ -68,6 +68,9 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import com.example.ui.components.BackCircle
+import com.example.ui.components.Immersive
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
@@ -108,7 +111,7 @@ fun MushafScreen(surahs: List<SurahMeta>, onBack: () -> Unit) {
             onBack = onBack
         )
     } else {
-        MushafReader(surahs, startFile = openFile, onPage = { prefs.edit().putInt(PREF_LAST, it).apply() }) {
+        MushafReader(startFile = openFile, onPage = { prefs.edit().putInt(PREF_LAST, it).apply() }) {
             openFile = 0
         }
     }
@@ -255,10 +258,9 @@ private fun PageDialog(onDismiss: () -> Unit, onOpen: (Int) -> Unit) {
 }
 
 @Composable
-private fun MushafReader(surahs: List<SurahMeta>, startFile: Int, onPage: (Int) -> Unit, onClose: () -> Unit) {
+private fun MushafReader(startFile: Int, onPage: (Int) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("ummah_prefs", Context.MODE_PRIVATE) }
-    var night by remember { mutableStateOf(prefs.getBoolean(PREF_NIGHT, false)) }
     var zoomed by remember { mutableStateOf(false) }
     var askPage by rememberSaveable { mutableStateOf(false) }
     // Guardado para não voltar à primeira página ao rodar o telefone.
@@ -273,22 +275,17 @@ private fun MushafReader(surahs: List<SurahMeta>, startFile: Int, onPage: (Int) 
     LaunchedEffect(askPage) { if (askPage) zoomed = false }
 
     val scope = rememberCoroutineScope()
-    val names = Mushaf.surahsOn(current).mapNotNull { number -> surahs.firstOrNull { it.number == number }?.name_english }
+    // Sem escolha do utilizador, a página segue o tema da app (claro ou escuro).
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    var night by remember(dark) { mutableStateOf(prefs.getBoolean("$PREF_NIGHT$dark", dark)) }
+    var controls by remember { mutableStateOf(false) }
+    val paper = if (night) Color.Black else Color.White
+    val ink = if (night) Color.White else Color(0xFF14231D)
+    Immersive.Apply(paper, paper, darkIcons = !night)
 
-    Column(Modifier.fillMaxSize().background(if (night) Color.Black else Color.White)) {
-        MushafTopBar(names.joinToString(", "), "Página ${Mushaf.printedPage(current)}", onClose) {
-            TextButton(onClick = { askPage = true }) { Text("Ir para") }
-            IconButton(onClick = {
-                night = !night
-                prefs.edit().putBoolean(PREF_NIGHT, night).apply()
-            }) {
-                Icon(
-                    if (night) Icons.Default.LightMode else Icons.Default.DarkMode,
-                    if (night) "Modo claro" else "Modo noturno",
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
+    Box(Modifier.fillMaxSize().background(paper)) {
+    Column(Modifier.fillMaxSize()) {
+        BackCircle(ink, onClose, Modifier.padding(start = 14.dp, top = 6.dp, bottom = 4.dp))
         // reverseLayout: a página seguinte fica à esquerda, como no livro árabe.
         HorizontalPager(
             state = pager,
@@ -301,8 +298,38 @@ private fun MushafReader(surahs: List<SurahMeta>, startFile: Int, onPage: (Int) 
                 file = index + Mushaf.FIRST_FILE,
                 night = night,
                 active = index == pager.currentPage,
-                onZoom = { zoomed = it }
+                onZoom = { zoomed = it },
+                onTap = { controls = !controls }
             )
+        }
+    }
+        // Um toque na página mostra ou esconde estas opções.
+        if (controls) {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(24.dp),
+                shadowElevation = 6.dp,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp)
+            ) {
+                Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "p. ${Mushaf.printedPage(current)}",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    )
+                    TextButton(onClick = { askPage = true }) { Text("Ir para") }
+                    IconButton(onClick = {
+                        night = !night
+                        prefs.edit().putBoolean("$PREF_NIGHT$dark", night).apply()
+                    }) {
+                        Icon(
+                            if (night) Icons.Default.LightMode else Icons.Default.DarkMode,
+                            if (night) "Modo claro" else "Modo noturno",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -315,7 +342,7 @@ private fun MushafReader(surahs: List<SurahMeta>, startFile: Int, onPage: (Int) 
 }
 
 @Composable
-private fun ZoomablePage(file: Int, night: Boolean, active: Boolean, onZoom: (Boolean) -> Unit) {
+private fun ZoomablePage(file: Int, night: Boolean, active: Boolean, onZoom: (Boolean) -> Unit, onTap: () -> Unit) {
     val context = LocalContext.current
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
@@ -348,7 +375,7 @@ private fun ZoomablePage(file: Int, night: Boolean, active: Boolean, onZoom: (Bo
             .fillMaxSize()
             .clipToBounds()
             .pointerInput(file) {
-                detectTapGestures(onDoubleTap = { set(if (scale > 1f) 1f else 2.2f, Offset.Zero, size.width, size.height) })
+                detectTapGestures(onTap = { onTap() }, onDoubleTap = { set(if (scale > 1f) 1f else 2.2f, Offset.Zero, size.width, size.height) })
             }
             .pointerInput(file) {
                 // Só consome o gesto com dois dedos ou com zoom; assim o deslizar muda de página.

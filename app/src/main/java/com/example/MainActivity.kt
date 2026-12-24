@@ -50,6 +50,11 @@ import com.example.ui.NavTab
 import com.example.ui.components.CalculationMethodDialog
 import com.example.ui.components.CitySelectorDialog
 import com.example.ui.components.AnimatedSplash
+import com.example.ui.components.Immersive
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.background
 import com.example.ui.components.EsmeraldaBottomBar
 import com.example.ui.screens.EventsScreen
 import com.example.ui.screens.PrayerTimesScreen
@@ -95,7 +100,7 @@ class MainActivity : ComponentActivity() {
             val view = LocalView.current
             SideEffect {
                 WindowCompat.getInsetsController(window, view).apply {
-                    isAppearanceLightStatusBars = !uiState.isDarkMode && !showSplash
+                    isAppearanceLightStatusBars = !showSplash && (Immersive.colors?.darkIcons ?: !uiState.isDarkMode)
                     isAppearanceLightNavigationBars = !uiState.isDarkMode && !showSplash
                 }
             }
@@ -104,9 +109,16 @@ class MainActivity : ComponentActivity() {
                 val currentLang = uiState.selectedLanguage
 
                 Box(modifier = Modifier.fillMaxSize()) {
+                // Cor por trás da barra de estado e do recorte do menu.
+                val immersive = Immersive.colors
+                val background = MaterialTheme.colorScheme.background
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxWidth().weight(1f).background(immersive?.top ?: background))
+                    Box(Modifier.fillMaxWidth().weight(1f).background(immersive?.bottom ?: background))
+                }
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = Color.Transparent,
                     bottomBar = {
                         EsmeraldaBottomBar(
                             selectedTab = uiState.selectedTab,
