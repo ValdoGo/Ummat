@@ -1,0 +1,404 @@
+package com.example.ui.screens
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.data.model.SurahMeta
+import com.example.util.Mushaf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val PREF_LAST = "mushaf_last_page"
+private const val PREF_NIGHT = "mushaf_night"
+
+/** Alcorão em PDF (imagens das páginas): lista de surahs e leitor. */
+@Composable
+fun MushafScreen(surahs: List<SurahMeta>, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("ummah_prefs", Context.MODE_PRIVATE) }
+    var openFile by rememberSaveable { mutableIntStateOf(0) } // 0 = lista
+    var query by rememberSaveable { mutableStateOf("") }
+    val listState = rememberLazyListState()
+
+    BackHandler { if (openFile != 0) openFile = 0 else onBack() }
+
+    if (openFile == 0) {
+        MushafIndex(
+            surahs = surahs,
+            query = query,
+            onQuery = { query = it },
+            listState = listState,
+            lastFile = prefs.getInt(PREF_LAST, 0),
+            onOpen = { openFile = it },
+            onBack = onBack
+        )
+    } else {
+        MushafReader(surahs, startFile = openFile, onPage = { prefs.edit().putInt(PREF_LAST, it).apply() }) {
+            openFile = 0
+        }
+    }
+}
+
+@Composable
+private fun MushafTopBar(
+    title: String,
+    subtitle: String,
+    onBack: () -> Unit,
+    actions: @Composable () -> Unit = {}
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(color = colors.surface, shadowElevation = 2.dp) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", tint = colors.primary)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                    color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            actions()
+        }
+    }
+}
+
+@Composable
+private fun MushafIndex(
+    surahs: List<SurahMeta>,
+    query: String,
+    onQuery: (String) -> Unit,
+    listState: LazyListState,
+    lastFile: Int,
+    onOpen: (Int) -> Unit,
+    onBack: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    var askPage by rememberSaveable { mutableStateOf(false) }
+    val text = query.trim()
+    val filtered = surahs.filter {
+        text.isEmpty() || it.name_english.contains(text, ignoreCase = true) ||
+            it.name_arabic.contains(text) || it.number.toString() == text
+    }
+
+    Column(Modifier.fillMaxSize().background(colors.background)) {
+        MushafTopBar("Qur'an em PDF", "Escolha a surah", onBack)
+
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (lastFile != 0) {
+                Button(onClick = { onOpen(lastFile) }, modifier = Modifier.weight(1f)) {
+                    Text("Continuar p. ${Mushaf.printedPage(lastFile)}", maxLines = 1)
+                }
+            }
+            OutlinedButton(onClick = { askPage = true }, modifier = Modifier.weight(1f)) {
+                Text("Ir para a página", maxLines = 1)
+            }
+        }
+
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQuery,
+            placeholder = { Text("Nome ou número da surah") },
+            leadingIcon = { Icon(Icons.Default.Search, null, tint = colors.primary) },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+        )
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 30.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(filtered, key = { it.number }) { surah ->
+                Card(
+                    onClick = { onOpen(Mushaf.startFile(surah.number)) },
+                    modifier = Modifier.fillMaxWidth().testTag("mushaf_surah_${surah.number}"),
+                    colors = CardDefaults.cardColors(containerColor = colors.surface),
+                    border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.5f))
+                ) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            surah.number.toString(), color = colors.primary, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.width(40.dp)
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(surah.name_english, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                            Text(
+                                "Página ${Mushaf.printedPage(Mushaf.startFile(surah.number))}",
+                                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant
+                            )
+                        }
+                        Text(surah.name_arabic, style = MaterialTheme.typography.titleLarge, color = colors.primary)
+                    }
+                }
+            }
+        }
+    }
+
+    if (askPage) {
+        PageDialog(onDismiss = { askPage = false }) {
+            askPage = false
+            onOpen(it)
+        }
+    }
+}
+
+@Composable
+private fun PageDialog(onDismiss: () -> Unit, onOpen: (Int) -> Unit) {
+    var value by remember { mutableStateOf("") }
+    val first = Mushaf.printedPage(Mushaf.FIRST_FILE)
+    val last = Mushaf.printedPage(Mushaf.LAST_FILE)
+    val page = value.toIntOrNull()?.takeIf { it in first..last }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ir para a página") },
+        text = {
+            OutlinedTextField(
+                value = value,
+                onValueChange = { new -> value = new.filter { it.isDigit() }.take(3) },
+                label = { Text("De $first a $last") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            )
+        },
+        confirmButton = {
+            TextButton(enabled = page != null, onClick = { page?.let { onOpen(Mushaf.fileForPrintedPage(it)) } }) {
+                Text("Abrir")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+    )
+}
+
+@Composable
+private fun MushafReader(surahs: List<SurahMeta>, startFile: Int, onPage: (Int) -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("ummah_prefs", Context.MODE_PRIVATE) }
+    var night by remember { mutableStateOf(prefs.getBoolean(PREF_NIGHT, false)) }
+    var zoomed by remember { mutableStateOf(false) }
+    var askPage by rememberSaveable { mutableStateOf(false) }
+    // Guardado para não voltar à primeira página ao rodar o telefone.
+    var current by rememberSaveable(startFile) { mutableIntStateOf(startFile) }
+    val pager = rememberPagerState(initialPage = current - Mushaf.FIRST_FILE) { Mushaf.PAGE_COUNT }
+
+    LaunchedEffect(pager.currentPage) {
+        current = pager.currentPage + Mushaf.FIRST_FILE
+        zoomed = false
+        onPage(current)
+    }
+    LaunchedEffect(askPage) { if (askPage) zoomed = false }
+
+    val scope = rememberCoroutineScope()
+    val names = Mushaf.surahsOn(current).mapNotNull { number -> surahs.firstOrNull { it.number == number }?.name_english }
+
+    Column(Modifier.fillMaxSize().background(if (night) Color.Black else Color.White)) {
+        MushafTopBar(names.joinToString(", "), "Página ${Mushaf.printedPage(current)}", onClose) {
+            TextButton(onClick = { askPage = true }) { Text("Ir para") }
+            IconButton(onClick = {
+                night = !night
+                prefs.edit().putBoolean(PREF_NIGHT, night).apply()
+            }) {
+                Icon(
+                    if (night) Icons.Default.LightMode else Icons.Default.DarkMode,
+                    if (night) "Modo claro" else "Modo noturno",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+        // reverseLayout: a página seguinte fica à esquerda, como no livro árabe.
+        HorizontalPager(
+            state = pager,
+            reverseLayout = true,
+            userScrollEnabled = !zoomed,
+            beyondViewportPageCount = 1,
+            modifier = Modifier.fillMaxSize()
+        ) { index ->
+            ZoomablePage(
+                file = index + Mushaf.FIRST_FILE,
+                night = night,
+                active = index == pager.currentPage,
+                onZoom = { zoomed = it }
+            )
+        }
+    }
+
+    if (askPage) {
+        PageDialog(onDismiss = { askPage = false }) { file ->
+            askPage = false
+            scope.launch { pager.scrollToPage(file - Mushaf.FIRST_FILE) }
+        }
+    }
+}
+
+@Composable
+private fun ZoomablePage(file: Int, night: Boolean, active: Boolean, onZoom: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    val bitmap by produceState<Bitmap?>(null, file) {
+        value = withContext(Dispatchers.IO) {
+            context.assets.open(Mushaf.asset(file)).use {
+                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 })
+            }
+        }
+    }
+
+    fun set(newScale: Float, pan: Offset, width: Int, height: Int) {
+        scale = newScale.coerceIn(1f, 4f)
+        val maxX = width * (scale - 1f) / 2f
+        val maxY = height * (scale - 1f) / 2f
+        offset = if (scale == 1f) Offset.Zero
+        else Offset(pan.x.coerceIn(-maxX, maxX), pan.y.coerceIn(-maxY, maxY))
+        onZoom(scale > 1f)
+    }
+
+    LaunchedEffect(active) {
+        if (!active) {
+            scale = 1f
+            offset = Offset.Zero
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .pointerInput(file) {
+                detectTapGestures(onDoubleTap = { set(if (scale > 1f) 1f else 2.2f, Offset.Zero, size.width, size.height) })
+            }
+            .pointerInput(file) {
+                // Só consome o gesto com dois dedos ou com zoom; assim o deslizar muda de página.
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        if (event.changes.count { it.pressed } > 1 || scale > 1f) {
+                            val zoom = event.calculateZoom()
+                            val pan = event.calculatePan()
+                            if (zoom != 1f || pan != Offset.Zero) {
+                                set(scale * zoom, offset * zoom + pan, size.width, size.height)
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        val image = bitmap
+        if (image == null) {
+            CircularProgressIndicator()
+        } else {
+            Image(
+                bitmap = image.asImageBitmap(),
+                contentDescription = "Página ${Mushaf.printedPage(file)}",
+                contentScale = ContentScale.Fit,
+                colorFilter = if (night) INVERT else null,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("mushaf_page_$file")
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y
+                    }
+            )
+        }
+    }
+}
+
+private val INVERT = ColorFilter.colorMatrix(
+    ColorMatrix(
+        floatArrayOf(
+            -1f, 0f, 0f, 0f, 255f,
+            0f, -1f, 0f, 0f, 255f,
+            0f, 0f, -1f, 0f, 255f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    )
+)

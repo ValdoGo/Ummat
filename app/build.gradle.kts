@@ -1,4 +1,7 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.net.URI
+import java.security.MessageDigest
+import java.util.zip.ZipFile
 
 plugins {
   alias(libs.plugins.android.application)
@@ -50,6 +53,7 @@ android {
     buildConfig = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
+  sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/mushaf-assets").get().asFile)
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
@@ -65,6 +69,39 @@ secrets {
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
+
+// Páginas do Mushaf (aba Qur'an > PDF): estão no release "mushaf" do GitHub e são
+// descarregadas uma vez durante a compilação, para irem dentro do APK.
+val fetchMushaf = tasks.register("fetchMushaf") {
+  val zip = layout.buildDirectory.file("mushaf/pages.zip").get().asFile
+  val out = layout.buildDirectory.dir("generated/mushaf-assets").get().asFile
+  outputs.dir(out)
+  doLast {
+    val url = "https://github.com/ValdoGo/Ummat/releases/download/mushaf/drawable_webp_only.zip"
+    val expected = "ee75bbf1a44aa1bc8872ae6103fdd3dbea9ee2c83725c8aecb21896d4c831354"
+    fun sha256() = MessageDigest.getInstance("SHA-256")
+      .digest(zip.readBytes()).joinToString("") { "%02x".format(it) }
+    if (!zip.exists() || sha256() != expected) {
+      zip.parentFile.mkdirs()
+      URI(url).toURL().openStream().use { input -> zip.outputStream().use { input.copyTo(it) } }
+      check(sha256() == expected) { "O ficheiro das páginas do Mushaf não corresponde ao esperado" }
+    }
+    val pages = out.resolve("mushaf")
+    pages.deleteRecursively()
+    pages.mkdirs()
+    ZipFile(zip).use { archive ->
+      archive.entries().asSequence()
+        .filter { Regex("drawable/page\\d+\\.webp").matches(it.name) }
+        .forEach { entry ->
+          archive.getInputStream(entry).use { input ->
+            pages.resolve(entry.name.substringAfterLast('/')).outputStream().use { input.copyTo(it) }
+          }
+        }
+    }
+    check(pages.list()?.size == 548) { "Faltam páginas do Mushaf" }
+  }
+}
+tasks.named("preBuild") { dependsOn(fetchMushaf) }
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
