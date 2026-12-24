@@ -36,6 +36,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
@@ -46,6 +49,7 @@ import com.example.ui.IslamicViewModel
 import com.example.ui.NavTab
 import com.example.ui.components.CalculationMethodDialog
 import com.example.ui.components.CitySelectorDialog
+import com.example.ui.components.AnimatedSplash
 import com.example.ui.components.EsmeraldaBottomBar
 import com.example.ui.screens.EventsScreen
 import com.example.ui.screens.PrayerTimesScreen
@@ -72,7 +76,12 @@ class MainActivity : ComponentActivity() {
                 contract = ActivityResultContracts.RequestMultiplePermissions()
             ) { viewModel.autoDetectUserLocation() }
 
-            LaunchedEffect(Unit) {
+            // O adhan a tocar passa à frente da animação
+            var showSplash by rememberSaveable { mutableStateOf(AdhanState.active.value == null) }
+
+            // Os pedidos de permissão só aparecem depois da animação
+            LaunchedEffect(showSplash) {
+                if (showSplash) return@LaunchedEffect
                 val permissions = buildList {
                     add(Manifest.permission.ACCESS_COARSE_LOCATION)
                     add(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -86,14 +95,15 @@ class MainActivity : ComponentActivity() {
             val view = LocalView.current
             SideEffect {
                 WindowCompat.getInsetsController(window, view).apply {
-                    isAppearanceLightStatusBars = !uiState.isDarkMode
-                    isAppearanceLightNavigationBars = !uiState.isDarkMode
+                    isAppearanceLightStatusBars = !uiState.isDarkMode && !showSplash
+                    isAppearanceLightNavigationBars = !uiState.isDarkMode && !showSplash
                 }
             }
 
             MyApplicationTheme(darkTheme = uiState.isDarkMode) {
                 val currentLang = uiState.selectedLanguage
 
+                Box(modifier = Modifier.fillMaxSize()) {
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     containerColor = MaterialTheme.colorScheme.background,
@@ -205,6 +215,8 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                }
+                if (showSplash) AnimatedSplash(onFinished = { showSplash = false })
                 }
             }
         }
