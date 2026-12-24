@@ -1,328 +1,341 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import android.icu.util.IslamicCalendar
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.model.IslamicEventsData
-import com.example.data.model.TodayHijriData
 import com.example.ui.IslamicViewModel
-import com.example.ui.components.SectionHeader
-import com.example.ui.theme.EmeraldAccent
-import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.IslamicEmeraldPrimary
-import com.example.ui.theme.IslamicGold
-import com.example.ui.theme.IslamicGoldLight
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
-@Composable
-fun EventsScreen(
-    viewModel: IslamicViewModel
-) {
-    val uiState by viewModel.uiState.collectAsState()
-    EventsScreen(
-        todayHijri = uiState.todayHijri,
-        eventsData = uiState.islamicEvents,
-        isLoading = uiState.isEventsLoading,
-        lang = uiState.selectedLanguage
+private val Gold = Color(0xFFF2C14E)
+private val Portuguese = Locale("pt", "PT")
+
+private val HijriMonths = listOf(
+    "Muharram", "Safar", "Rabi al-Awwal", "Rabi al-Thani", "Jumada I", "Jumada II",
+    "Rajab", "Sha’ban", "Ramadan", "Shawwal", "Dhu al-Qi’dah", "Dhu al-Hijjah"
+)
+
+internal data class HijriDay(val day: Int, val month: Int, val year: Int) {
+    val monthName get() = HijriMonths[month - 1]
+
+    /** Dias 13 a 15 de cada mês lunar (sem o Ramadan nem o 13 de Dhu al-Hijjah). */
+    val isWhiteDay get() = day in 13..15 && month != 9 && !(month == 12 && day == 13)
+}
+
+/** Data hijri (Umm al-Qura), calculada no telefone, sem internet. */
+internal fun hijriOf(date: Calendar): HijriDay {
+    val islamic = IslamicCalendar()
+    islamic.calculationType = IslamicCalendar.CalculationType.ISLAMIC_UMALQURA
+    islamic.timeInMillis = date.timeInMillis
+    return HijriDay(
+        islamic.get(android.icu.util.Calendar.DAY_OF_MONTH),
+        islamic.get(android.icu.util.Calendar.MONTH) + 1,
+        islamic.get(android.icu.util.Calendar.YEAR)
     )
 }
 
-@Composable
-fun EventsScreen(
-    todayHijri: TodayHijriData?,
-    eventsData: IslamicEventsData?,
-    isLoading: Boolean,
-    lang: com.example.util.AppLanguage = com.example.util.AppLanguage.PORTUGUESE
-) {
-    val hijri = todayHijri?.hijri
-    val gregorian = todayHijri?.gregorian
-    val nextEvent = eventsData?.next_event
-    val eventsList = eventsData?.events ?: emptyList()
+private data class HolyDate(val month: Int, val day: Int, val name: String)
 
+private val HolyDates = listOf(
+    HolyDate(1, 1, "Ano Novo Islâmico"),
+    HolyDate(1, 10, "Dia de Ashura"),
+    HolyDate(3, 12, "Mawlid an-Nabi"),
+    HolyDate(7, 27, "Laylat al-Miraj"),
+    HolyDate(8, 15, "Meio de Sha’ban"),
+    HolyDate(9, 1, "Início do Ramadan"),
+    HolyDate(9, 27, "Laylat al-Qadr"),
+    HolyDate(10, 1, "Eid al-Fitr"),
+    HolyDate(12, 9, "Dia de Arafah"),
+    HolyDate(12, 10, "Eid al-Adha")
+)
+
+private data class Upcoming(val holy: HolyDate, val date: Calendar, val daysLeft: Int)
+
+private fun Calendar.plusDays(days: Int) = (clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, days) }
+
+private fun Calendar.format(pattern: String) =
+    SimpleDateFormat(pattern, Portuguese).format(Date(timeInMillis))
+        .replaceFirstChar { it.uppercase() }
+
+private fun upcomingDates(today: Calendar): List<Upcoming> =
+    (0..385).flatMap { offset ->
+        val date = today.plusDays(offset)
+        val hijri = hijriOf(date)
+        HolyDates.filter { it.month == hijri.month && it.day == hijri.day }
+            .map { Upcoming(it, date, offset) }
+    }.distinctBy { it.holy }
+
+private fun countdown(days: Int) = when (days) {
+    0 -> "Hoje"
+    1 -> "Amanhã"
+    else -> "Em $days dias"
+}
+
+@Composable
+fun EventsScreen(viewModel: IslamicViewModel) {
+    val today = remember {
+        Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 12) }
+    }
+    val upcoming = remember(today) { upcomingDates(today) }
+    var monthTab by rememberSaveable { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val hijri = hijriOf(today)
+
+    Column(Modifier.fillMaxSize().background(colors.background).testTag("events_screen")) {
+        if (!monthTab) {
+            Column(Modifier.padding(start = 20.dp, top = 10.dp)) {
+                Text("${hijri.monthName} ${hijri.year}", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = colors.onBackground)
+                Text(today.format("MMMM yyyy"), fontSize = 13.sp, color = colors.onSurfaceVariant)
+            }
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .clip(CircleShape)
+                .background(colors.surface)
+                .padding(4.dp)
+        ) {
+            listOf("Eventos" to false, "Mês" to true).forEach { (label, value) ->
+                val selected = monthTab == value
+                Text(
+                    label,
+                    textAlign = TextAlign.Center,
+                    fontWeight = FontWeight.Bold,
+                    color = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .background(if (selected) colors.primary else Color.Transparent)
+                        .clickable { monthTab = value }
+                        .padding(vertical = 9.dp)
+                        .testTag(if (value) "calendar_tab_month" else "calendar_tab_events")
+                )
+            }
+        }
+        if (monthTab) MonthView(today, upcoming) else EventsView(today, upcoming)
+    }
+}
+
+@Composable
+private fun EventsView(today: Calendar, upcoming: List<Upcoming>) {
+    val colors = MaterialTheme.colorScheme
+    val hijri = hijriOf(today)
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp)
-            .testTag("events_screen"),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            Spacer(modifier = Modifier.height(6.dp))
-            // Current Hijri Date Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = when (lang) {
-                            com.example.util.AppLanguage.PORTUGUESE -> "CALENDÁRIO HIJRI SAGRADO"
-                            com.example.util.AppLanguage.SPANISH -> "CALENDARIO HIJRI SAGRADO"
-                            com.example.util.AppLanguage.FRENCH -> "CALENDRIER HIJRI SACRÉ"
-                            com.example.util.AppLanguage.ARABIC -> "التقويم الهجري الشريف"
-                            com.example.util.AppLanguage.ENGLISH -> "SACRED HIJRI CALENDAR"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        letterSpacing = 1.2.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    val displayHijri = com.example.util.TranslationHelper.translateHijriFormatted(hijri?.formatted, lang).ifEmpty { "01 Rabi' al-Awwal 1448 Hegira (AH)" }
-                    Text(
-                        text = displayHijri,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center
-                    )
-
-                    if (!hijri?.month_name_arabic.isNullOrBlank()) {
-                        Text(
-                            text = hijri?.month_name_arabic ?: "",
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
-                            modifier = Modifier.padding(vertical = 4.dp)
-                        )
-                    }
-
-                    val displayGregorian = com.example.util.TranslationHelper.translateGregorianDate(gregorian?.formatted, lang).ifEmpty { "Sexta-feira, 14 de Agosto de 2026" }
-                    Text(
-                        text = displayGregorian,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-        }
-
-        // Next Upcoming Event
-        if (nextEvent != null) {
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ),
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                (-3..3).forEach { offset ->
+                    val date = today.plusDays(offset)
+                    val selected = offset == 0
+                    val content = if (selected) colors.onPrimary else colors.onSurface
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) colors.primary else colors.surface)
+                            .padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Star,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(14.dp))
-
-                        Column {
-                            Surface(
-                                color = MaterialTheme.colorScheme.primary,
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
-                                Text(
-                                    text = when (lang) {
-                                        com.example.util.AppLanguage.PORTUGUESE -> "PRÓXIMO GRANDE EVENTO"
-                                        com.example.util.AppLanguage.SPANISH -> "PRÓXIMO GRAN EVENTO"
-                                        com.example.util.AppLanguage.FRENCH -> "PROCHAIN GRAND ÉVÉNEMENT"
-                                        com.example.util.AppLanguage.ARABIC -> "الحدث القادم المبارك"
-                                        com.example.util.AppLanguage.ENGLISH -> "NEXT MAJOR EVENT"
-                                    },
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            val localizedNextEventName = com.example.util.TranslationHelper.translateEventName(nextEvent.name, lang)
-                            val localizedNextEventDate = com.example.util.TranslationHelper.translateHijriFormatted(nextEvent.hijri_date, lang)
-                            Text(
-                                text = localizedNextEventName,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = localizedNextEventDate,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
+                        Text("DSTQQSS"[date.get(Calendar.DAY_OF_WEEK) - 1].toString(), fontSize = 10.sp, color = content)
+                        Text(hijriOf(date).day.toString(), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = content)
+                        Text(date.get(Calendar.DAY_OF_MONTH).toString(), fontSize = 10.sp, color = content)
                     }
                 }
             }
         }
-
-        // Major Islamic Events List
         item {
-            SectionHeader(
-                title = when (lang) {
-                    com.example.util.AppLanguage.PORTUGUESE -> "Grandes Eventos & Datas Sagradas"
-                    com.example.util.AppLanguage.SPANISH -> "Grandes Eventos y Fechas Sagradas"
-                    com.example.util.AppLanguage.FRENCH -> "Grands Événements & Dates Sacrées"
-                    com.example.util.AppLanguage.ARABIC -> "المناسبات والشهور والأيام المباركة"
-                    com.example.util.AppLanguage.ENGLISH -> "Major Islamic Events & Sacred Dates"
-                },
-                subtitle = when (lang) {
-                    com.example.util.AppLanguage.PORTUGUESE -> "Celebrações e observâncias anuais"
-                    com.example.util.AppLanguage.SPANISH -> "Celebraciones y observancias anuales"
-                    com.example.util.AppLanguage.FRENCH -> "Célébrations et observances annuelles"
-                    com.example.util.AppLanguage.ARABIC -> "الاحتفالات والمناسبات الدينية السنوية"
-                    com.example.util.AppLanguage.ENGLISH -> "Annual celebrations and sacred observances"
-                },
-                modifier = Modifier.padding(horizontal = 0.dp)
-            )
-        }
-
-        items(eventsList) { event ->
-            val monthName = com.example.util.TranslationHelper.translateHijriMonthName(event.month, lang).substringBefore(" (")
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-            ) {
+            val wait = (0..90).firstOrNull { hijriOf(today.plusDays(it)).isWhiteDay }
+            if (wait != null) {
                 Row(
-                    modifier = Modifier
+                    Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.Top
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Gold.copy(alpha = 0.18f))
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Date badge
-                    Surface(
-                        modifier = Modifier.size(54.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = "${event.day}",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Text(
-                                text = monthName.take(3).uppercase(),
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(14.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        val localizedEventName = com.example.util.TranslationHelper.translateEventName(event.name, lang)
-                        val localizedEventDesc = com.example.util.TranslationHelper.translateEventDescription(event.description, lang)
+                    Box(Modifier.size(28.dp).clip(CircleShape).background(Gold))
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text("Dias Brancos (13–15)", fontWeight = FontWeight.Bold, color = colors.onBackground)
                         Text(
-                            text = localizedEventName,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        val dayMonthText = when (lang) {
-                            com.example.util.AppLanguage.ENGLISH -> "$monthName ${event.day}"
-                            com.example.util.AppLanguage.FRENCH -> "${event.day} $monthName"
-                            com.example.util.AppLanguage.ARABIC -> "${event.day} $monthName"
-                            else -> "${event.day} de $monthName"
-                        }
-                        Text(
-                            text = dayMonthText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = localizedEventDesc,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            lineHeight = 18.sp
+                            if (wait > 0) "Jejum recomendado · ${countdown(wait).lowercase()}"
+                            else if (hijri.day == 15) "Jejum recomendado · termina hoje"
+                            else "Jejum recomendado · hoje",
+                            fontSize = 12.sp,
+                            color = colors.onSurfaceVariant
                         )
                     }
                 }
             }
         }
-
         item {
-            Spacer(modifier = Modifier.height(80.dp))
+            Text("Próximos", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = colors.onBackground)
+        }
+        items(upcoming, key = { it.holy.name }) { event ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(if (event == upcoming.first()) Gold else colors.primary)
+                )
+                Spacer(Modifier.width(12.dp))
+                Surface(shape = RoundedCornerShape(18.dp), color = colors.surface, modifier = Modifier.weight(1f)) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Text(countdown(event.daysLeft).uppercase(), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                        Text(event.holy.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
+                        Text(
+                            "${event.holy.day} ${HijriMonths[event.holy.month - 1]} · ${event.date.format("EEE, d MMM yyyy")}",
+                            fontSize = 12.sp,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonthView(today: Calendar, upcoming: List<Upcoming>) {
+    val colors = MaterialTheme.colorScheme
+    var monthOffset by rememberSaveable { mutableIntStateOf(0) }
+    var selectedDay by rememberSaveable { mutableIntStateOf(today.get(Calendar.DAY_OF_MONTH)) }
+    val first = (today.clone() as Calendar).apply {
+        set(Calendar.DAY_OF_MONTH, 1)
+        add(Calendar.MONTH, monthOffset)
+    }
+    val length = first.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val blanks = first.get(Calendar.DAY_OF_WEEK) - 1
+    val selected = first.plusDays(selectedDay.coerceAtMost(length) - 1)
+    val start = hijriOf(first)
+    val end = hijriOf(first.plusDays(length - 1))
+    val range = if (start.month == end.month) "${end.monthName} ${end.year}"
+    else "${start.monthName} – ${end.monthName} ${end.year}"
+
+    fun move(step: Int) {
+        monthOffset += step
+        selectedDay = if (monthOffset == 0) today.get(Calendar.DAY_OF_MONTH) else 1
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Surface(shape = RoundedCornerShape(24.dp), color = colors.surface) {
+                Column(Modifier.padding(horizontal = 8.dp, vertical = 10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(first.format("MMMM yyyy"), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
+                            Text(range, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                        }
+                        IconButton(onClick = { move(-1) }) { Icon(Icons.Default.ChevronLeft, "Mês anterior", tint = colors.primary) }
+                        IconButton(onClick = { move(1) }) { Icon(Icons.Default.ChevronRight, "Mês seguinte", tint = colors.primary) }
+                    }
+                    Row(Modifier.padding(vertical = 8.dp)) {
+                        "DSTQQSS".forEach {
+                            Text(it.toString(), Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 11.sp, color = colors.onSurfaceVariant)
+                        }
+                    }
+                    (0 until (blanks + length + 6) / 7).forEach { week ->
+                        Row {
+                            (0..6).forEach { column ->
+                                val number = week * 7 + column - blanks + 1
+                                Box(Modifier.weight(1f).height(50.dp), contentAlignment = Alignment.Center) {
+                                    if (number in 1..length) {
+                                        val date = first.plusDays(number - 1)
+                                        val hijri = hijriOf(date)
+                                        val chosen = number == selected.get(Calendar.DAY_OF_MONTH)
+                                        val isToday = monthOffset == 0 && number == today.get(Calendar.DAY_OF_MONTH)
+                                        val background = when {
+                                            chosen -> colors.primary
+                                            isToday -> Gold.copy(alpha = 0.4f)
+                                            hijri.isWhiteDay -> colors.primaryContainer
+                                            else -> Color.Transparent
+                                        }
+                                        val content = when {
+                                            chosen -> colors.onPrimary
+                                            hijri.isWhiteDay && !isToday -> colors.onPrimaryContainer
+                                            else -> colors.onSurface
+                                        }
+                                        Column(
+                                            Modifier
+                                                .size(44.dp)
+                                                .clip(CircleShape)
+                                                .background(background)
+                                                .clickable { selectedDay = number },
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center
+                                        ) {
+                                            Text(number.toString(), fontSize = 15.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, color = content)
+                                            Text(hijri.day.toString(), fontSize = 10.sp, lineHeight = 11.sp, color = content)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            val hijri = hijriOf(selected)
+            val holy = HolyDates.firstOrNull { it.month == hijri.month && it.day == hijri.day }
+            val dark = colors.background.luminance() < 0.5f
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(if (dark) Color(0xFF02150F) else Color(0xFF053B2E))
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "${selected.format("d MMMM")} · ${hijri.day} ${hijri.monthName}",
+                    color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold
+                )
+                Text(selected.format("EEEE"), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+                holy?.let { Text("★ ${it.name}", color = Gold, fontWeight = FontWeight.Bold) }
+                if (hijri.isWhiteDay) Text("☾ Dia Branco: jejum recomendado", color = Color.White, fontSize = 13.sp)
+                upcoming.firstOrNull { it.daysLeft > 0 }?.let {
+                    Text(
+                        "Faltam ${it.daysLeft} dias para ${it.holy.name}",
+                        color = Color.White, fontSize = 13.sp
+                    )
+                }
+            }
         }
     }
 }
