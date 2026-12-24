@@ -31,6 +31,7 @@ import androidx.compose.ui.window.Dialog
 import com.example.data.model.SurahMeta
 import com.example.data.repository.QuranDataStore
 import com.example.ui.IslamicViewModel
+import com.example.ui.components.BackCircle
 import com.example.util.Mp3Player
 import com.example.util.QuranDownload
 import com.example.util.QuranDownloads
@@ -44,56 +45,32 @@ private val Gold = Color(0xFFFFC61A)
 private fun playerColor() =
     if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFF02150F) else Color(0xFF053B2E)
 
-/** Entrada da aba Qur'an: leitura (Digital e PDF) ou MP3. */
+/** Aba Qur'an: ecrã inicial e, a partir dele, PDF, Digital ou MP3. */
 @Composable
 fun QuranHub(viewModel: IslamicViewModel, onBack: () -> Unit) {
     val state by viewModel.uiState.collectAsState()
-    var mp3 by rememberSaveable { mutableStateOf(false) }
+    var section by rememberSaveable { mutableStateOf("") }
+    var continueFile by rememberSaveable { mutableIntStateOf(0) }
     val reading = state.selectedSurahDetail != null || state.selectedJuzData != null
-    // Dentro de uma página (PDF, Digital ou leitor MP3) o seletor esconde-se para dar espaço.
-    var insideReading by remember { mutableStateOf(false) }
-    var insidePlayer by remember { mutableStateOf(false) }
-    val colors = MaterialTheme.colorScheme
+    // Uma surah aberta de outro ecrã vai direta ao Digital.
+    LaunchedEffect(reading) { if (reading) section = "digital" }
 
-    Column(Modifier.fillMaxSize().background(colors.background)) {
-        if (!reading && !(if (mp3) insidePlayer else insideReading)) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .clip(CircleShape)
-                    .background(colors.surface)
-                    .padding(4.dp)
-            ) {
-                listOf("PDF e Digital" to false, "MP3" to true).forEach { (label, value) ->
-                    val selected = mp3 == value
-                    Text(
-                        label,
-                        textAlign = TextAlign.Center,
-                        fontWeight = FontWeight.Bold,
-                        color = if (selected) colors.onPrimary else colors.onSurfaceVariant,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(CircleShape)
-                            .background(if (selected) colors.primary else Color.Transparent)
-                            .clickable { mp3 = value }
-                            .padding(vertical = 10.dp)
-                            .testTag(if (value) "quran_tab_mp3" else "quran_tab_read")
-                    )
-                }
-            }
-        }
-        Box(Modifier.weight(1f)) {
-            if (mp3 && !reading) {
-                Mp3Screen(
-                    surahs = state.quranSurahs,
-                    onPlay = { viewModel.stopAudio() },
-                    onFullPlayer = { insidePlayer = it },
-                    onBack = { mp3 = false }
-                )
-            } else {
-                QuranScreen(viewModel = viewModel, onBack = onBack, onInside = { insideReading = it })
-            }
+    when {
+        reading || section == "digital" ->
+            QuranScreen(viewModel = viewModel, onBack = { section = "" })
+        section == "pdf" ->
+            MushafScreen(surahs = state.quranSurahs, initialFile = continueFile, onBack = { section = "" })
+        section == "mp3" ->
+            Mp3Screen(surahs = state.quranSurahs, onPlay = { viewModel.stopAudio() }, onBack = { section = "" })
+        else -> {
+            BackHandler(onBack = onBack)
+            QuranHome(
+                surahs = state.quranSurahs,
+                onContinue = { continueFile = it; section = "pdf" },
+                onPdf = { continueFile = 0; section = "pdf" },
+                onDigital = { section = "digital" },
+                onMp3 = { section = "mp3" }
+            )
         }
     }
 }
@@ -102,7 +79,6 @@ fun QuranHub(viewModel: IslamicViewModel, onBack: () -> Unit) {
 private fun Mp3Screen(
     surahs: List<SurahMeta>,
     onPlay: () -> Unit,
-    onFullPlayer: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -137,7 +113,6 @@ private fun Mp3Screen(
         return
     }
     val showPlayer = fullPlayer && Mp3Player.surah > 0
-    LaunchedEffect(showPlayer) { onFullPlayer(showPlayer) }
     val reciterName = { id: Int -> QuranDataStore.popularReciters.firstOrNull { it.id == id }?.name ?: "" }
     val saved = downloads.filter { it.reciterId == reciter }.associateBy { it.surah }
 
@@ -180,7 +155,17 @@ private fun Mp3Screen(
             onReciter = { pickReciter = true }
         )
     } else {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(colors.background)) {
+            Row(
+                Modifier.padding(start = 14.dp, top = 6.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BackCircle(colors.onBackground, onBack)
+                Text(
+                    "Ouvir MP3", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = colors.onBackground,
+                    modifier = Modifier.padding(start = 12.dp)
+                )
+            }
             Surface(
                 onClick = { pickReciter = true },
                 color = colors.primary,

@@ -91,14 +91,16 @@ private const val PREF_NIGHT = "mushaf_night"
 
 /** Alcorão em PDF (imagens das páginas): lista de surahs e leitor. */
 @Composable
-fun MushafScreen(surahs: List<SurahMeta>, onBack: () -> Unit) {
+fun MushafScreen(surahs: List<SurahMeta>, onBack: () -> Unit, initialFile: Int = 0) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("ummah_prefs", Context.MODE_PRIVATE) }
-    var openFile by rememberSaveable { mutableIntStateOf(0) } // 0 = lista
+    var openFile by rememberSaveable { mutableIntStateOf(initialFile) } // 0 = lista
     var query by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
 
-    BackHandler { if (openFile != 0) openFile = 0 else onBack() }
+    // Quem veio de "Continuar" volta ao ecrã inicial; quem veio da lista volta à lista.
+    val closeReader = { if (initialFile != 0) onBack() else openFile = 0 }
+    BackHandler { if (openFile != 0) closeReader() else onBack() }
 
     if (openFile == 0) {
         MushafIndex(
@@ -112,7 +114,7 @@ fun MushafScreen(surahs: List<SurahMeta>, onBack: () -> Unit) {
         )
     } else {
         MushafReader(startFile = openFile, onPage = { prefs.edit().putInt(PREF_LAST, it).apply() }) {
-            openFile = 0
+            closeReader()
         }
     }
 }
