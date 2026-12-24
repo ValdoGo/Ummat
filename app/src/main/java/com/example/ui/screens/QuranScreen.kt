@@ -5,10 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -92,8 +88,7 @@ import com.example.util.QuranDownloads
 fun QuranScreen(
     viewModel: IslamicViewModel,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-    onInside: (Boolean) -> Unit = {}
+    modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val playbackState by viewModel.playbackState.collectAsState()
@@ -103,27 +98,11 @@ fun QuranScreen(
     val goldAccent = MaterialTheme.colorScheme.primary
     val emeraldAccent = Color(0xFF10B981)
 
-    // Entrada da aba: Digital ou PDF. Uma surah/juz já aberta vai direto ao Digital.
-    var mode by rememberSaveable { mutableStateOf("") }
-    val reading = uiState.selectedSurahDetail != null || uiState.selectedJuzData != null
-    LaunchedEffect(reading) { if (reading) mode = "digital" }
-    LaunchedEffect(mode, reading) { onInside(reading || mode != "") }
-
-    if (!reading && mode == "pdf") {
-        MushafScreen(surahs = uiState.quranSurahs, onBack = { mode = "" })
-        return
-    }
-    if (!reading && mode == "") {
-        BackHandler(onBack = onBack)
-        QuranModeChoice(onDigital = { mode = "digital" }, onPdf = { mode = "pdf" }, onBack = onBack, modifier = modifier)
-        return
-    }
-
     BackHandler {
         when {
             uiState.selectedSurahDetail != null -> viewModel.closeSurah()
             uiState.selectedJuzData != null -> viewModel.closeJuz()
-            else -> mode = ""
+            else -> onBack()
         }
     }
 
@@ -152,7 +131,7 @@ fun QuranScreen(
                             } else if (uiState.selectedJuzData != null) {
                                 viewModel.closeJuz()
                             } else {
-                                mode = ""
+                                onBack()
                             }
                         }
                     ) {
@@ -240,79 +219,6 @@ fun QuranScreen(
             MutashabihatComparisonDialog(
                 item = uiState.showMutashabihatDialogForAyah!!,
                 onDismiss = { viewModel.showMutashabihatDialog(null) }
-            )
-        }
-    }
-}
-
-@Composable
-internal fun QuranModeChoice(
-    onDigital: () -> Unit,
-    onPdf: () -> Unit,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = MaterialTheme.colorScheme
-    Column(modifier = modifier.fillMaxSize().background(colors.background)) {
-        Surface(color = colors.surface, shadowElevation = 2.dp) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", tint = colors.primary)
-                }
-                Text(
-                    "Al-Qur'an Al-Kareem",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.onSurface
-                )
-            }
-        }
-        Column(
-            modifier = Modifier.fillMaxSize().padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            QuranModeCard(
-                "Digital", "Texto, tradução, áudio e downloads",
-                Icons.Default.Headphones, onDigital, Modifier.weight(1f).testTag("quran_digital")
-            )
-            QuranModeCard(
-                "PDF", "Páginas do Mushaf, como no livro",
-                Icons.AutoMirrored.Filled.MenuBook, onPdf, Modifier.weight(1f).testTag("quran_pdf")
-            )
-        }
-    }
-}
-
-@Composable
-private fun QuranModeCard(
-    title: String,
-    description: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = MaterialTheme.colorScheme
-    Card(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = colors.surface),
-        border = BorderStroke(1.dp, colors.outline)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(56.dp))
-            Spacer(Modifier.height(12.dp))
-            Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = colors.onSurface)
-            Text(
-                description, style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant, textAlign = TextAlign.Center
             )
         }
     }
