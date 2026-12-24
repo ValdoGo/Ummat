@@ -53,7 +53,7 @@ import com.example.ui.components.AnimatedSplash
 import com.example.ui.components.EsmeraldaBottomBar
 import com.example.ui.screens.EventsScreen
 import com.example.ui.screens.PrayerTimesScreen
-import com.example.ui.screens.QuranScreen
+import com.example.ui.screens.QuranHub
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TasbihScreen
 import com.example.ui.theme.MyApplicationTheme
@@ -138,7 +138,7 @@ class MainActivity : ComponentActivity() {
                                     onPlaceClick = { viewModel.showCityPicker(true) }
                                 )
 
-                                NavTab.QURAN -> QuranScreen(
+                                NavTab.QURAN -> QuranHub(
                                     viewModel = viewModel,
                                     onBack = { viewModel.selectTab(NavTab.PRAYER) }
                                 )

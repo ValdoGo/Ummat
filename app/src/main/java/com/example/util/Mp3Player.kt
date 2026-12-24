@@ -86,19 +86,19 @@ object Mp3Player {
                     prepared = true
                     loading = false
                     Mp3Player.duration = it.duration
-                    resume()
+                    Mp3Player.resume()
                 }
                 setOnCompletionListener {
                     if (repeat) {
-                        seek(0)
-                        resume()
+                        Mp3Player.seek(0)
+                        Mp3Player.resume()
                     } else {
                         playing = false
-                        if (surah < 114) open(app, surah + 1, reciter)
+                        if (surah < 114) Mp3Player.open(app, surah + 1, reciter)
                     }
                 }
                 setOnErrorListener { _, _, _ ->
-                    release()
+                    Mp3Player.release()
                     Toast.makeText(app, "Não foi possível reproduzir o áudio", Toast.LENGTH_SHORT).show()
                     true
                 }
@@ -124,7 +124,9 @@ object Mp3Player {
         playing = false
     }
 
-    fun toggle() = if (playing) pause() else resume()
+    fun toggle() {
+        if (playing) pause() else resume()
+    }
 
     fun seek(milliseconds: Int) {
         if (!prepared) return

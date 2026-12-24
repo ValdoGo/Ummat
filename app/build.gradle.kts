@@ -99,6 +99,13 @@ val fetchMushaf = tasks.register("fetchMushaf") {
         }
     }
     check(pages.list()?.size == 548) { "Faltam páginas do Mushaf" }
+
+    // Al-Fatiha do 1.º reciter, para a aba MP3 tocar sem internet logo na primeira vez
+    val fatiha = out.resolve("mp3/r1_s1.mp3")
+    fatiha.parentFile.mkdirs()
+    URI("https://download.quranicaudio.com/quran/mishaari_raashid_al_3afaasee/001.mp3").toURL()
+      .openStream().use { input -> fatiha.outputStream().use { input.copyTo(it) } }
+    check(fatiha.length() > 50_000) { "O áudio da Al-Fatiha não foi descarregado" }
   }
 }
 tasks.named("preBuild") { dependsOn(fetchMushaf) }
