@@ -98,9 +98,11 @@ class MainActivity : ComponentActivity() {
             }
 
             val view = LocalView.current
+            // Lido fora do SideEffect, para os ícones mudarem quando o ecrã muda.
+            val immersiveDarkIcons = Immersive.colors?.darkIcons
             SideEffect {
                 WindowCompat.getInsetsController(window, view).apply {
-                    isAppearanceLightStatusBars = !showSplash && (Immersive.colors?.darkIcons ?: !uiState.isDarkMode)
+                    isAppearanceLightStatusBars = !showSplash && (immersiveDarkIcons ?: !uiState.isDarkMode)
                     isAppearanceLightNavigationBars = !uiState.isDarkMode && !showSplash
                 }
             }
