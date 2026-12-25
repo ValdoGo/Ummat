@@ -28,7 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Mosque
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -63,8 +63,15 @@ fun EsmeraldaBottomBar(
     onTabSelected: (NavTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val home = when (language) {
+        AppLanguage.ENGLISH -> "Home"
+        AppLanguage.FRENCH -> "Accueil"
+        AppLanguage.SPANISH -> "Inicio"
+        AppLanguage.ARABIC -> "الرئيسية"
+        else -> "Início"
+    }
     val items = listOf(
-        BottomNavItem(NavTab.PRAYER, Icons.Default.Mosque, AppStrings.tabPrayer(language), "nav_tab_prayer"),
+        BottomNavItem(NavTab.PRAYER, Icons.Default.Home, home, "nav_tab_prayer"),
         BottomNavItem(NavTab.QURAN, Icons.AutoMirrored.Filled.MenuBook, AppStrings.tabQuran(language), "nav_tab_quran"),
         BottomNavItem(NavTab.TASBIH, Icons.Default.Fingerprint, AppStrings.tabTasbih(language), "nav_tab_tasbih"),
         BottomNavItem(NavTab.CALENDAR, Icons.Default.CalendarMonth, AppStrings.tabCalendar(language), "nav_tab_calendar"),

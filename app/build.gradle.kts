@@ -1,5 +1,6 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 import java.net.URI
+import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 
@@ -106,6 +107,37 @@ val fetchMushaf = tasks.register("fetchMushaf") {
     URI("https://download.quranicaudio.com/quran/mishaari_raashid_al_3afaasee/001.mp3").toURL()
       .openStream().use { input -> fatiha.outputStream().use { input.copyTo(it) } }
     check(fatiha.length() > 50_000) { "O áudio da Al-Fatiha não foi descarregado" }
+
+    // Fotos do slide da home (Wikimedia Commons; os créditos aparecem em HomeScreen.kt)
+    val slides = out.resolve("slides")
+    slides.mkdirs()
+    listOf(
+      "Jerusalem-2013-Temple Mount-Al-Aqsa Mosque 01.jpg",
+      "Jerusalem-2013-Temple Mount-Dome of the Rock & Chain 02.jpg",
+      "The Green Dome, Masjid Nabawi, Madina.jpg",
+      "Masjid Nabawi The Prophet's Mosque, Madina.jpg",
+      "The Kaaba during Hajj.jpg",
+      "Al-Haram mosque - Flickr - Al Jazeera English.jpg",
+      "Mosquée Masjid el Haram à la Mecque.jpg"
+    ).forEachIndexed { index, name ->
+      val target = slides.resolve("${index + 1}.jpg")
+      val encoded = URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+      val address = "https://commons.wikimedia.org/wiki/Special:FilePath/$encoded?width=960"
+      var attempt = 0
+      while (true) {
+        try {
+          val connection = URI(address).toURL().openConnection()
+          // O Wikimedia recusa pedidos sem identificação
+          connection.setRequestProperty("User-Agent", "UmmatApp/1.0 (https://github.com/ValdoGo/Ummat)")
+          connection.getInputStream().use { input -> target.outputStream().use { input.copyTo(it) } }
+          break
+        } catch (e: Exception) {
+          if (++attempt == 4) throw e
+          Thread.sleep(5_000L * attempt)
+        }
+      }
+      check(target.length() > 20_000) { "A foto $name não foi descarregada" }
+    }
   }
 }
 tasks.named("preBuild") { dependsOn(fetchMushaf) }
