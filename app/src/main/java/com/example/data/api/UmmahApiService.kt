@@ -1,5 +1,6 @@
 package com.example.data.api
 
+import com.example.BuildConfig
 import com.example.data.model.AsmaUlHusnaResponse
 import com.example.data.model.AsmaUlHusnaSpecificResponse
 import com.example.data.model.DuasCategoriesResponse
@@ -218,14 +219,16 @@ interface UmmahApiService {
 
 object ApiClient {
     private const val BASE_URL = "https://ummahapi.com/"
-    const val DEFAULT_API_KEY = "umh_c45f3e3c845a39040471ae03b59bc684c74c3f73"
+    val DEFAULT_API_KEY: String = BuildConfig.UMMAH_API_KEY
 
     private val moshi: Moshi = Moshi.Builder()
         .add(KotlinJsonAdapterFactory())
         .build()
 
     private val loggingInterceptor = HttpLoggingInterceptor().apply {
-        level = HttpLoggingInterceptor.Level.BODY
+        // Nunca regista pedidos na app publicada.
+        level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
+        redactHeader("X-API-Key")
     }
 
     private val authHeaderInterceptor = Interceptor { chain ->

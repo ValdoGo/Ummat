@@ -21,28 +21,44 @@ android {
     applicationId = "com.aistudio.islamichub.ummah"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    // Cresce a cada compilação no GitHub, para o Android aceitar a atualização.
+    val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+    versionCode = 1 + build
+    versionName = "1.0.$build"
+
+    // A chave da API pode vir do segredo UMMAH_API_KEY.
+    val apiKey = System.getenv("UMMAH_API_KEY")?.takeIf { it.isNotBlank() }
+      ?: "umh_c45f3e3c845a39040471ae03b59bc684c74c3f73"
+    buildConfigField("String", "UMMAH_API_KEY", "\"$apiKey\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
+  // A chave de assinatura nunca fica no repositório: vem dos segredos do GitHub.
+  val keystorePath = System.getenv("KEYSTORE_PATH")
   signingConfigs {
-    create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+    if (keystorePath != null) {
+      create("release") {
+        storeFile = file(keystorePath)
+        storeType = "pkcs12"
+        storePassword = System.getenv("KEYSTORE_PASSWORD")
+        keyAlias = "upload"
+        keyPassword = System.getenv("KEYSTORE_PASSWORD")
+        enableV1Signing = true
+        enableV2Signing = true
+        enableV3Signing = true
+      }
     }
   }
 
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isDebuggable = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      signingConfig = signingConfigs.getByName("release")
+      signingConfig = signingConfigs.findByName("release")
     }
   }
   compileOptions {
