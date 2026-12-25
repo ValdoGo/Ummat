@@ -57,7 +57,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.background
 import com.example.ui.components.EsmeraldaBottomBar
 import com.example.ui.screens.EventsScreen
-import com.example.ui.screens.PrayerTimesScreen
+import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.QuranHub
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TasbihScreen
@@ -140,15 +140,7 @@ class MainActivity : ComponentActivity() {
                             label = "tab_transition"
                         ) { targetTab ->
                             when (targetTab) {
-                                NavTab.PRAYER -> PrayerTimesScreen(
-                                    city = uiState.selectedCity,
-                                    prayerData = uiState.prayerTimes,
-                                    isLoading = uiState.isPrayerLoading,
-                                    customOverrides = uiState.customPrayerOverrides,
-                                    lang = uiState.selectedLanguage,
-                                    onUpdateCustomTime = { key, time -> viewModel.updateCustomPrayerTime(key, time) },
-                                    onPlaceClick = { viewModel.showCityPicker(true) }
-                                )
+                                NavTab.PRAYER -> HomeScreen(viewModel = viewModel)
 
                                 NavTab.QURAN -> QuranHub(
                                     viewModel = viewModel,
