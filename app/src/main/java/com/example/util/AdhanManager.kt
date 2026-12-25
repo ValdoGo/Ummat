@@ -32,7 +32,9 @@ data class AdhanReciterOption(
     val name: String,
     val origin: String,
     val remoteUrl: String,
-    val localFileName: String
+    val localFileName: String,
+    /** Vem dentro do APK (assets/adhan), por isso não precisa de internet. */
+    val bundled: Boolean = false
 ) {
     /** Ficheiro guardado, se já existir; senão o endereço online. */
     val audioUrl: String
@@ -47,15 +49,15 @@ data class AdhanReciterOption(
 object AdhanAudioData {
     private const val BASE = "https://praytimes.org/audio/sunni"
 
-    private fun option(id: String, name: String, origin: String, remote: String) =
-        AdhanReciterOption(id, name, origin, "$BASE/$remote.mp3", "$id.mp3")
+    private fun option(id: String, name: String, origin: String, remote: String, bundled: Boolean = false) =
+        AdhanReciterOption(id, name, origin, "$BASE/$remote.mp3", "$id.mp3", bundled)
 
     /** "adhan1" é o id por defeito guardado pela app; corresponde a Mecca. */
     const val DEFAULT_ID = "adhan1"
 
     val options = listOf(
-        option(DEFAULT_ID, "Adhan Mecca", "Al-Masjid Al-Haram", "Adhan-Makkah"),
-        option("adhan_madinah", "Adhan Madinah", "Al-Masjid An-Nabawi", "Adhan-Madinah"),
+        option(DEFAULT_ID, "Adhan Mecca", "Al-Masjid Al-Haram", "Adhan-Makkah", bundled = true),
+        option("adhan_madinah", "Adhan Madinah", "Al-Masjid An-Nabawi", "Adhan-Madinah", bundled = true),
         option("adhan_alaqsa", "Adhan Al-Aqsa", "Jerusalém / Al-Quds", "Adhan-Alaqsa"),
         option("adhan_egypt", "Adhan Egypt", "Cairo / Al-Azhar", "Adhan-Egypt"),
         option("adhan_halab", "Adhan Halab", "Aleppo / Sham", "Adhan-Halab"),
@@ -112,7 +114,26 @@ object AdhanOfflineManager {
     fun file(context: Context, option: AdhanReciterOption): File {
         val dir = File(context.filesDir, "adhans").apply { mkdirs() }
         directory = dir
-        return File(dir, option.localFileName)
+        val target = File(dir, option.localFileName)
+        if (option.bundled && !target.exists()) installBundled(context, option, target)
+        return target
+    }
+
+    /** Copia o adhan que vem no APK para a pasta dos adhans. */
+    @Synchronized
+    private fun installBundled(context: Context, option: AdhanReciterOption, target: File) {
+        if (target.exists()) return
+        val temp = File(target.parentFile, "${target.name}.apk.tmp")
+        try {
+            context.assets.open("adhan/${option.localFileName}").use { input ->
+                temp.outputStream().use { input.copyTo(it) }
+            }
+            temp.renameTo(target)
+        } catch (e: Exception) {
+            Log.w(TAG, "Adhan incluído indisponível: ${option.name}", e)
+        } finally {
+            temp.delete()
+        }
     }
 
     /** Fica à espera de internet (dados ou Wi-Fi) e descarrega o que faltar. */

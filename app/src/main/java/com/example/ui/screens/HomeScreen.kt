@@ -167,6 +167,15 @@ fun HomeScreen(viewModel: IslamicViewModel) {
                 }
             }
 
+            TextButton(
+                onClick = { allTimes = true },
+                modifier = Modifier.align(Alignment.CenterHorizontally).testTag("home_edit_times")
+            ) {
+                Icon(Icons.Default.Edit, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Editar horários de salah")
+            }
+
             Surface(shape = RoundedCornerShape(24.dp), color = colors.surface) {
                 Column(Modifier.padding(16.dp)) {
                     Text("As minhas orações", fontWeight = FontWeight.Bold, color = colors.onSurface)

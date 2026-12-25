@@ -83,6 +83,27 @@ class RequisitosTest {
   }
 
   @Test
+  fun `adhan de Makkah e Madinah vem no APK e funciona sem internet`() {
+    for (id in listOf("adhan1", "adhan_madinah")) {
+      val option = com.example.util.AdhanAudioData.getOptionById(id)
+      assertTrue(option.bundled)
+      val file = com.example.util.AdhanOfflineManager.file(app, option)
+      assertTrue(file.exists() && file.length() > 20_000)
+      assertEquals(file.absolutePath, option.audioUrl)
+    }
+  }
+
+  @Test
+  fun `a hora editada a mao vale para o alarme e pode ser reposta`() {
+    val viewModel = IslamicViewModel(app)
+    viewModel.updateCustomPrayerTime("fajr", "04:07")
+    assertEquals("04:07", prefs.getString("override_fajr", null))
+    assertEquals("04:07", viewModel.uiState.value.customPrayerOverrides["fajr"])
+    viewModel.updateCustomPrayerTime("fajr", "")
+    assertNull(prefs.getString("override_fajr", null))
+  }
+
+  @Test
   fun `sem antecedencia toca na hora`() {
     fire(AdhanAlarmScheduler.ACTION_ADHAN, 0, System.currentTimeMillis())
     assertNotNull(shadowOf(app).nextStartedService)

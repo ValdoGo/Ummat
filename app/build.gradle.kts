@@ -124,6 +124,20 @@ val fetchMushaf = tasks.register("fetchMushaf") {
       .openStream().use { input -> fatiha.outputStream().use { input.copyTo(it) } }
     check(fatiha.length() > 50_000) { "O áudio da Al-Fatiha não foi descarregado" }
 
+    // Adhan de Makkah e de Madinah dentro do APK, para tocarem sem internet desde a instalação
+    val adhan = out.resolve("adhan")
+    adhan.mkdirs()
+    listOf(
+      Triple("adhan1", "Adhan-Makkah", "92dc60b51d048a568f643910ad5ea81c8ed6f8af836b691c92bcbf7f5db9d2c3"),
+      Triple("adhan_madinah", "Adhan-Madinah", "839038913cf6d3056f2344f329c1046d87bdabb592434f5cde5db0d5dd889452")
+    ).forEach { (id, remote, expectedHash) ->
+      val target = adhan.resolve("$id.mp3")
+      URI("https://praytimes.org/audio/sunni/$remote.mp3").toURL()
+        .openStream().use { input -> target.outputStream().use { input.copyTo(it) } }
+      val hash = MessageDigest.getInstance("SHA-256").digest(target.readBytes()).joinToString("") { "%02x".format(it) }
+      check(hash == expectedHash) { "O áudio $remote não corresponde ao esperado" }
+    }
+
     // Fotos do slide da home (Wikimedia Commons; os créditos aparecem em HomeScreen.kt)
     val slides = out.resolve("slides")
     slides.mkdirs()

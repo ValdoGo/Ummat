@@ -10,12 +10,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,13 +32,13 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.PrayerTimesData
 import com.example.data.repository.CityLocation
 import com.example.util.AdhanOfflineManager
 import com.example.util.AppLanguage
+import com.example.util.PrayerCalculator
 import com.example.util.TranslationHelper
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -125,12 +128,60 @@ private fun PrayerRow(item: PrayerRowItem, isNext: Boolean, countdown: String, o
                 fontWeight = if (isNext) FontWeight.Bold else FontWeight.Normal
             )
             if (isNext) Text(countdown, fontSize = 12.sp, color = colors.primary, fontWeight = FontWeight.SemiBold)
+            if (item.isCustom) Text("Editada manualmente", fontSize = 11.sp, color = gold, fontWeight = FontWeight.SemiBold)
         }
         Text(
             item.time, color = if (isNext) colors.primary else colors.onSurface,
             fontSize = if (isNext) 22.sp else 16.sp, fontWeight = FontWeight.Bold
         )
+        Spacer(Modifier.width(12.dp))
+        Icon(Icons.Default.Edit, "Editar hora", tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
     }
+}
+
+/** Relógio de 24 horas para acertar a hora de uma salah à mão. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditTimeDialog(
+    item: PrayerRowItem,
+    lang: AppLanguage,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    val english = lang == AppLanguage.ENGLISH
+    val initial = PrayerCalculator.parse(item.time) ?: (12 * 60)
+    val picker = rememberTimePickerState(initial / 60, initial % 60, is24Hour = true)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("edit_prayer_time_dialog"),
+        title = { Text("${if (english) "Edit" else "Editar"} ${item.displayName}") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                TimePicker(state = picker)
+                Text(
+                    if (english) "This time repeats every day until you reset it."
+                    else "Esta hora repete-se todos os dias até repor a automática.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                if (item.isCustom) {
+                    TextButton(onClick = { onSave("") }) {
+                        Text(if (english) "Use automatic time" else "Repor hora automática")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(PrayerCalculator.format(picker.hour * 60 + picker.minute)) }) {
+                Text(if (english) "Save" else "Guardar")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(if (english) "Cancel" else "Cancelar") }
+        }
+    )
 }
 
 @Composable
@@ -149,7 +200,6 @@ fun PrayerTimesScreen(
     val download by AdhanOfflineManager.progress.collectAsState()
 
     var editingPrayer by remember { mutableStateOf<PrayerRowItem?>(null) }
-    var editedTimeText by remember { mutableStateOf("") }
 
     fun row(id: String, key: String, calculated: String?) = PrayerRowItem(
         id,
@@ -184,7 +234,6 @@ fun PrayerTimesScreen(
     }
     fun edit(item: PrayerRowItem) {
         editingPrayer = item
-        editedTimeText = item.time
     }
 
     LazyColumn(
@@ -195,6 +244,12 @@ fun PrayerTimesScreen(
         item {
             ArchHeader("${city.name} · $dateStr", nextLabel, next.displayName, next.time, countdown, onPlaceClick)
             Spacer(Modifier.height(5.dp))
+        }
+        item {
+            Text(
+                if (lang == AppLanguage.ENGLISH) "Tap a prayer to edit its time" else "Toque numa salah para editar a hora",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         items(salah, key = { it.id }) { item ->
             PrayerRow(item, item.id == next.id, countdown) { edit(item) }
@@ -221,45 +276,9 @@ fun PrayerTimesScreen(
     }
 
     editingPrayer?.let { prayer ->
-        AlertDialog(
-            onDismissRequest = { editingPrayer = null },
-            title = { Text(prayer.displayName) },
-            text = {
-                Column {
-                    Text(
-                        when (lang) {
-                            AppLanguage.ENGLISH -> "Edit time (HH:mm)"
-                            else -> "Editar hora (HH:mm)"
-                        },
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = editedTimeText,
-                        onValueChange = { editedTimeText = it },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth().testTag("edit_prayer_time_field")
-                    )
-                    TextButton(onClick = {
-                        onUpdateCustomTime(prayer.id, "")
-                        editingPrayer = null
-                    }) {
-                        Text(if (lang == AppLanguage.ENGLISH) "Reset to calculated" else "Repor hora calculada")
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    onUpdateCustomTime(prayer.id, editedTimeText)
-                    editingPrayer = null
-                }) { Text(if (lang == AppLanguage.ENGLISH) "Save" else "Guardar") }
-            },
-            dismissButton = {
-                TextButton(onClick = { editingPrayer = null }) {
-                    Text(if (lang == AppLanguage.ENGLISH) "Cancel" else "Cancelar")
-                }
-            }
-        )
+        EditTimeDialog(prayer, lang, onDismiss = { editingPrayer = null }) { time ->
+            onUpdateCustomTime(prayer.id, time)
+            editingPrayer = null
+        }
     }
 }
