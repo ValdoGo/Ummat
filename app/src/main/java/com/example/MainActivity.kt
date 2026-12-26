@@ -10,6 +10,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.runtime.CompositionLocalProvider
+import com.example.ui.components.LocalScreenActive
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -115,8 +118,10 @@ class MainActivity : ComponentActivity() {
                 val immersive = Immersive.colors
                 val background = MaterialTheme.colorScheme.background
                 Column(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxWidth().weight(1f).background(immersive?.top ?: background))
-                    Box(Modifier.fillMaxWidth().weight(1f).background(immersive?.bottom ?: background))
+                    val top by animateColorAsState(immersive?.top ?: background, tween(200), label = "top")
+                    val bottom by animateColorAsState(immersive?.bottom ?: background, tween(200), label = "bottom")
+                    Box(Modifier.fillMaxWidth().weight(1f).background(top))
+                    Box(Modifier.fillMaxWidth().weight(1f).background(bottom))
                 }
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
@@ -133,6 +138,8 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding)
+                            // Fundo próprio: a cor das barras nunca aparece por trás dos ecrãs.
+                            .background(MaterialTheme.colorScheme.background)
                     ) {
                         AnimatedContent(
                             targetState = uiState.selectedTab,
@@ -141,6 +148,7 @@ class MainActivity : ComponentActivity() {
                             },
                             label = "tab_transition"
                         ) { targetTab ->
+                            CompositionLocalProvider(LocalScreenActive provides (targetTab == uiState.selectedTab)) {
                             when (targetTab) {
                                 NavTab.PRAYER -> HomeScreen(viewModel = viewModel)
 
@@ -162,6 +170,7 @@ class MainActivity : ComponentActivity() {
                                     viewModel = viewModel,
                                     onBack = { viewModel.selectTab(NavTab.PRAYER) }
                                 )
+                            }
                             }
                         }
 

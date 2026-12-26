@@ -10,6 +10,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -18,6 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+
+/** Falso enquanto o ecrã está a desaparecer na troca de aba. */
+val LocalScreenActive = compositionLocalOf { true }
 
 /** Cores que um ecrã inteiro (leitor MP3, páginas PDF) estende até à barra de estado e ao menu. */
 object Immersive {
@@ -28,7 +32,10 @@ object Immersive {
 
     @Composable
     fun Apply(top: Color, bottom: Color, darkIcons: Boolean) {
-        DisposableEffect(top, bottom, darkIcons) {
+        // Um ecrã que está a sair deixa logo de pintar as barras do telefone.
+        val active = LocalScreenActive.current
+        DisposableEffect(top, bottom, darkIcons, active) {
+            if (!active) return@DisposableEffect onDispose {}
             val mine = Colors(top, bottom, darkIcons)
             colors = mine
             onDispose { if (colors === mine) colors = null }

@@ -31,4 +31,13 @@ class MushafTest {
     assertEquals(listOf(2), Mushaf.surahsOn(5))
     assertEquals(listOf(113, 114), Mushaf.surahsOn(550))
   }
+
+  @Test
+  fun `cada juz abre na sua pagina`() {
+    val starts = (1..30).map { Mushaf.juzStartFile(it) }
+    assertEquals(starts.sorted().distinct(), starts)
+    assertEquals(Mushaf.FIRST_FILE, starts.first())
+    assertEquals(530, starts.last())
+    assertEquals(30, Mushaf.JUZ_NAMES.size)
+  }
 }

@@ -22,6 +22,28 @@ object Mushaf {
 
     fun startFile(surah: Int): Int = STARTS[surah - 1]
 
+    /** Ficheiro onde começa cada juz, conferido nos cabeçalhos das imagens. */
+    private val JUZ_STARTS = intArrayOf(
+        3, 22, 40, 58, 76, 94, 112, 130, 148, 166, 184, 202, 220, 238, 256,
+        274, 292, 310, 328, 346, 364, 382, 400, 418, 436, 454, 472, 490, 510, 530
+    )
+
+    /** Nome de cada juz (as primeiras palavras), em árabe e em letras latinas. */
+    val JUZ_NAMES = listOf(
+        "الم" to "Alif Lam Mim", "سيقول" to "Sayaqul", "تلك الرسل" to "Tilkar-Rusul",
+        "لن تنالوا" to "Lan Tanalu", "والمحصنات" to "Wal-Muhsanat", "لا يحب الله" to "La Yuhibbullah",
+        "وإذا سمعوا" to "Wa Idha Sami'u", "ولو أننا" to "Wa Law Annana", "قال الملأ" to "Qalal-Mala'",
+        "واعلموا" to "Wa'lamu", "يعتذرون" to "Ya'tadhirun", "وما من دابة" to "Wa Ma Min Dabbah",
+        "وما أبرئ" to "Wa Ma Ubarri'u", "ربما" to "Rubama", "سبحان الذي" to "Subhanalladhi",
+        "قال ألم" to "Qala Alam", "اقترب للناس" to "Iqtaraba", "قد أفلح" to "Qad Aflaha",
+        "وقال الذين" to "Wa Qalalladhina", "أمن خلق" to "Amman Khalaqa", "اتل ما أوحي" to "Utlu Ma Uhiya",
+        "ومن يقنت" to "Wa Man Yaqnut", "وما لي" to "Wa Mali", "فمن أظلم" to "Faman Azlam",
+        "إليه يرد" to "Ilayhi Yuraddu", "حم" to "Ha Mim", "قال فما خطبكم" to "Qala Fama Khatbukum",
+        "قد سمع الله" to "Qad Sami'Allah", "تبارك الذي" to "Tabarakalladhi", "عم" to "'Amma"
+    )
+
+    fun juzStartFile(juz: Int): Int = JUZ_STARTS[juz - 1]
+
     fun printedPage(file: Int): Int = file - 1
 
     fun fileForPrintedPage(page: Int): Int = (page + 1).coerceIn(FIRST_FILE, LAST_FILE)

@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.icu.util.IslamicCalendar
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -61,9 +62,9 @@ internal fun hijriOf(date: Calendar): HijriDay {
     )
 }
 
-private data class HolyDate(val month: Int, val day: Int, val name: String)
+internal data class HolyDate(val month: Int, val day: Int, val name: String)
 
-private val HolyDates = listOf(
+internal val HolyDates = listOf(
     HolyDate(1, 1, "Ano Novo Islâmico"),
     HolyDate(1, 10, "Dia de Ashura"),
     HolyDate(3, 12, "Mawlid an-Nabi"),
@@ -76,15 +77,15 @@ private val HolyDates = listOf(
     HolyDate(12, 10, "Eid al-Adha")
 )
 
-private data class Upcoming(val holy: HolyDate, val date: Calendar, val daysLeft: Int)
+internal data class Upcoming(val holy: HolyDate, val date: Calendar, val daysLeft: Int)
 
-private fun Calendar.plusDays(days: Int) = (clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, days) }
+internal fun Calendar.plusDays(days: Int) = (clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, days) }
 
-private fun Calendar.format(pattern: String) =
+internal fun Calendar.format(pattern: String) =
     SimpleDateFormat(pattern, Portuguese).format(Date(timeInMillis))
         .replaceFirstChar { it.uppercase() }
 
-private fun upcomingDates(today: Calendar): List<Upcoming> =
+internal fun upcomingDates(today: Calendar): List<Upcoming> =
     (0..385).flatMap { offset ->
         val date = today.plusDays(offset)
         val hijri = hijriOf(date)
@@ -107,6 +108,14 @@ fun EventsScreen(viewModel: IslamicViewModel) {
     var monthTab by rememberSaveable { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val hijri = hijriOf(today)
+    // Evento aberto ("" = nenhum); o conteúdo está em EventDetails.kt
+    var opened by rememberSaveable { mutableStateOf("") }
+    val info = EventInfos[opened]
+    if (info != null) {
+        BackHandler { opened = "" }
+        EventDetailScreen(info, today, upcoming) { opened = "" }
+        return
+    }
 
     Column(Modifier.fillMaxSize().background(colors.background).testTag("events_screen")) {
         if (!monthTab) {
@@ -140,12 +149,12 @@ fun EventsScreen(viewModel: IslamicViewModel) {
                 )
             }
         }
-        if (monthTab) MonthView(today, upcoming) else EventsView(today, upcoming)
+        if (monthTab) MonthView(today, upcoming) { opened = it } else EventsView(today, upcoming) { opened = it }
     }
 }
 
 @Composable
-private fun EventsView(today: Calendar, upcoming: List<Upcoming>) {
+private fun EventsView(today: Calendar, upcoming: List<Upcoming>, onOpen: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val hijri = hijriOf(today)
     LazyColumn(
@@ -181,6 +190,8 @@ private fun EventsView(today: Calendar, upcoming: List<Upcoming>) {
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
                         .background(Gold.copy(alpha = 0.18f))
+                        .clickable { onOpen(WHITE_DAYS) }
+                        .testTag("event_white_days")
                         .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -211,7 +222,12 @@ private fun EventsView(today: Calendar, upcoming: List<Upcoming>) {
                         .background(if (event == upcoming.first()) Gold else colors.primary)
                 )
                 Spacer(Modifier.width(12.dp))
-                Surface(shape = RoundedCornerShape(18.dp), color = colors.surface, modifier = Modifier.weight(1f)) {
+                Surface(
+                    onClick = { onOpen(event.holy.name) },
+                    shape = RoundedCornerShape(18.dp),
+                    color = colors.surface,
+                    modifier = Modifier.weight(1f).testTag("event_${event.holy.month}_${event.holy.day}")
+                ) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Text(countdown(event.daysLeft).uppercase(), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.primary)
                         Text(event.holy.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
@@ -228,7 +244,7 @@ private fun EventsView(today: Calendar, upcoming: List<Upcoming>) {
 }
 
 @Composable
-private fun MonthView(today: Calendar, upcoming: List<Upcoming>) {
+private fun MonthView(today: Calendar, upcoming: List<Upcoming>, onOpen: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     var monthOffset by rememberSaveable { mutableIntStateOf(0) }
     var selectedDay by rememberSaveable { mutableIntStateOf(today.get(Calendar.DAY_OF_MONTH)) }
@@ -327,8 +343,16 @@ private fun MonthView(today: Calendar, upcoming: List<Upcoming>) {
                     color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold
                 )
                 Text(selected.format("EEEE"), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
-                holy?.let { Text("★ ${it.name}", color = Gold, fontWeight = FontWeight.Bold) }
-                if (hijri.isWhiteDay) Text("☾ Dia Branco: jejum recomendado", color = Color.White, fontSize = 13.sp)
+                holy?.let {
+                    Text(
+                        "★ ${it.name} · ver detalhes ›", color = Gold, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { onOpen(it.name) }.padding(vertical = 4.dp)
+                    )
+                }
+                if (hijri.isWhiteDay) Text(
+                    "☾ Dia Branco: jejum recomendado ›", color = Color.White, fontSize = 13.sp,
+                    modifier = Modifier.clickable { onOpen(WHITE_DAYS) }.padding(vertical = 4.dp)
+                )
                 upcoming.firstOrNull { it.daysLeft > 0 }?.let {
                     Text(
                         "Faltam ${it.daysLeft} dias para ${it.holy.name}",

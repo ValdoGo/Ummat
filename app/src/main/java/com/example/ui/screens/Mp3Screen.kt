@@ -90,7 +90,7 @@ private fun Mp3Screen(
     var fullPlayer by rememberSaveable { mutableStateOf(false) }
     var pickReciter by remember { mutableStateOf(false) }
     var offline by remember { mutableStateOf(false) }
-    var toDelete by remember { mutableStateOf<Int?>(null) }
+    var toDelete by remember { mutableStateOf<QuranDownload?>(null) }
     var downloads by remember { mutableStateOf(emptyList<QuranDownload>()) }
     var refresh by remember { mutableIntStateOf(0) }
 
@@ -114,7 +114,6 @@ private fun Mp3Screen(
     }
     val showPlayer = fullPlayer && Mp3Player.surah > 0
     val reciterName = { id: Int -> QuranDataStore.popularReciters.firstOrNull { it.id == id }?.name ?: "" }
-    val saved = downloads.filter { it.reciterId == reciter }.associateBy { it.surah }
 
     fun play(surah: Int, who: Int) {
         if (Mp3Player.surah == surah && Mp3Player.reciter == who && Mp3Player.duration > 0) {
@@ -196,39 +195,47 @@ private fun Mp3Screen(
                 FilterChip(
                     selected = onlySaved,
                     onClick = { onlySaved = true },
-                    label = { Text("Baixadas (${saved.values.count { it.ready }})") }
+                    label = { Text("Baixadas (${downloads.count { it.ready }})") }
                 )
             }
             val text = query.trim()
-            val shown = surahs.filter {
-                (!onlySaved || saved[it.number]?.ready == true) &&
-                    (text.isEmpty() || it.name_english.contains(text, true) ||
-                        it.name_arabic.contains(text) || it.number.toString() == text)
-            }
+            fun matches(it: SurahMeta) = text.isEmpty() || it.name_english.contains(text, true) ||
+                it.name_arabic.contains(text) || it.number.toString() == text
+            // "Baixadas" junta o que foi guardado com qualquer recitador; "Todas" segue o recitador escolhido.
+            val rows: List<Pair<SurahMeta, Int>> =
+                if (onlySaved) downloads.filter { it.ready }.map { surahs[it.surah - 1] to it.reciterId }
+                    .filter { matches(it.first) }
+                else surahs.filter { matches(it) }.map { it to reciter }
             LazyColumn(
                 Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(shown, key = { it.number }) { surah ->
-                    val item = saved[surah.number]
-                    val current = Mp3Player.surah == surah.number && Mp3Player.reciter == reciter
+                if (onlySaved && rows.isEmpty()) item {
+                    Text(
+                        if (text.isEmpty()) "Ainda não há surahs baixadas." else "Nenhuma surah baixada com esse nome.",
+                        color = colors.onSurfaceVariant, modifier = Modifier.padding(12.dp)
+                    )
+                }
+                items(rows, key = { "${it.second}_${it.first.number}" }) { (surah, who) ->
+                    val item = downloads.firstOrNull { it.surah == surah.number && it.reciterId == who }
+                    val current = Mp3Player.surah == surah.number && Mp3Player.reciter == who
                     Surface(
-                        onClick = { play(surah.number, reciter) },
+                        onClick = { play(surah.number, who) },
                         color = if (current) colors.primaryContainer else colors.surface,
                         contentColor = if (current) colors.onPrimaryContainer else colors.onSurface,
                         shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth().testTag("mp3_surah_${surah.number}")
+                        modifier = Modifier.fillMaxWidth().testTag(if (onlySaved) "mp3_saved_${who}_${surah.number}" else "mp3_surah_${surah.number}")
                     ) {
                         Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(surah.number.toString(), fontWeight = FontWeight.Bold, modifier = Modifier.width(34.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(surah.name_english, fontWeight = FontWeight.Bold)
-                                Text("${surah.verses_count} ayahs", fontSize = 11.sp)
+                                Text(if (onlySaved) reciterName(who) else "${surah.verses_count} ayahs", fontSize = 11.sp)
                             }
                             Text(surah.name_arabic, fontSize = 18.sp)
                             IconButton(onClick = {
-                                if (item == null) download(surah.number, reciter) else toDelete = surah.number
+                                if (item == null) download(surah.number, who) else toDelete = item
                             }) {
                                 when {
                                     item == null -> Icon(Icons.Default.Download, "Baixar")
@@ -236,7 +243,7 @@ private fun Mp3Screen(
                                     else -> Text("${item.percent}%", fontSize = 11.sp)
                                 }
                             }
-                            IconButton(onClick = { play(surah.number, reciter) }) {
+                            IconButton(onClick = { play(surah.number, who) }) {
                                 Icon(
                                     if (current && Mp3Player.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
                                     "Ouvir"
@@ -305,14 +312,14 @@ private fun Mp3Screen(
         )
     }
 
-    toDelete?.let { surah ->
+    toDelete?.let { saved ->
         AlertDialog(
             onDismissRequest = { toDelete = null },
             title = { Text("Apagar download?") },
-            text = { Text(surahs[surah - 1].name_english) },
+            text = { Text("${surahs[saved.surah - 1].name_english} · ${reciterName(saved.reciterId)}") },
             confirmButton = {
                 TextButton(onClick = {
-                    QuranDownloads.delete(context, reciter, surah)
+                    QuranDownloads.delete(context, saved.reciterId, saved.surah)
                     toDelete = null
                     refresh++
                 }) { Text("Apagar") }

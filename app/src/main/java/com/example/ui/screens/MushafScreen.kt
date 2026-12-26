@@ -46,6 +46,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -159,6 +161,8 @@ private fun MushafIndex(
 ) {
     val colors = MaterialTheme.colorScheme
     var askPage by rememberSaveable { mutableStateOf(false) }
+    var byJuz by rememberSaveable { mutableStateOf(false) }
+    val juzState = rememberLazyListState()
     val text = query.trim()
     val filtered = surahs.filter {
         text.isEmpty() || it.name_english.contains(text, ignoreCase = true) ||
@@ -166,7 +170,7 @@ private fun MushafIndex(
     }
 
     Column(Modifier.fillMaxSize().background(colors.background)) {
-        MushafTopBar("Qur'an em PDF", "Escolha a surah", onBack)
+        MushafTopBar("Qur'an em PDF", if (byJuz) "Escolha o juz" else "Escolha a surah", onBack)
 
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
@@ -182,6 +186,47 @@ private fun MushafIndex(
             }
         }
 
+        TabRow(selectedTabIndex = if (byJuz) 1 else 0, containerColor = colors.background, modifier = Modifier.padding(top = 8.dp)) {
+            listOf("Surah" to false, "Juz" to true).forEach { (label, value) ->
+                Tab(
+                    selected = byJuz == value,
+                    onClick = { byJuz = value },
+                    text = { Text(label, fontWeight = FontWeight.Bold) },
+                    modifier = Modifier.testTag(if (value) "mushaf_tab_juz" else "mushaf_tab_surah")
+                )
+            }
+        }
+
+        if (byJuz) {
+            LazyColumn(
+                state = juzState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 30.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items((1..30).toList(), key = { it }) { juz ->
+                    val (arabic, latin) = Mushaf.JUZ_NAMES[juz - 1]
+                    Card(
+                        onClick = { onOpen(Mushaf.juzStartFile(juz)) },
+                        modifier = Modifier.fillMaxWidth().testTag("mushaf_juz_$juz"),
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
+                        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.5f))
+                    ) {
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(juz.toString(), color = colors.primary, fontWeight = FontWeight.Bold, modifier = Modifier.width(40.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Juz $juz · $latin", fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                                Text(
+                                    "Página ${Mushaf.printedPage(Mushaf.juzStartFile(juz))}",
+                                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant
+                                )
+                            }
+                            Text(arabic, style = MaterialTheme.typography.titleLarge, color = colors.primary)
+                        }
+                    }
+                }
+            }
+        } else {
         OutlinedTextField(
             value = query,
             onValueChange = onQuery,
@@ -221,6 +266,7 @@ private fun MushafIndex(
                     }
                 }
             }
+        }
         }
     }
 
