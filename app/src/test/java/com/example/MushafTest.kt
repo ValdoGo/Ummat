@@ -40,4 +40,16 @@ class MushafTest {
     assertEquals(530, starts.last())
     assertEquals(30, Mushaf.JUZ_NAMES.size)
   }
+
+  @Test
+  fun `os banners da home cobrem os dhikrs do tasbih e abrem paginas validas`() {
+    val virtues = com.example.ui.screens.Virtues
+    assertEquals((0..8).toList(), virtues.map { it.dhikrIndex }.filter { it >= 0 })
+    virtues.filter { it.dhikrIndex < 0 }.forEach {
+      assertTrue(it.id, it.mushafFile in Mushaf.FIRST_FILE..Mushaf.LAST_FILE)
+    }
+    assertTrue(virtues.all { v -> v.benefits.isNotEmpty() && v.benefits.all { it.source.isNotBlank() } })
+    assertEquals(0, com.example.ui.screens.firstBanner(friday = true, dayOfYear = 100))
+    for (day in 1..366) assertTrue(com.example.ui.screens.firstBanner(false, day) in 1 until virtues.size)
+  }
 }

@@ -62,6 +62,30 @@ private val SalahKeys = listOf("fajr" to "Fajr", "dhuhr" to "Dhuhr", "asr" to "A
 fun HomeScreen(viewModel: IslamicViewModel) {
     val state by viewModel.uiState.collectAsState()
     var allTimes by rememberSaveable { mutableStateOf(false) }
+    var details by rememberSaveable { mutableStateOf("") } // id do benefício aberto
+    var reading by rememberSaveable { mutableIntStateOf(0) } // página do Mushaf aberta daqui
+    val homeScroll = rememberScrollState()
+
+    fun act(virtue: Virtue) {
+        if (virtue.dhikrIndex < 0) {
+            reading = virtue.mushafFile
+            return
+        }
+        // Não repõe a contagem se o dhikr já estiver escolhido
+        if (state.selectedDhikrIndex != virtue.dhikrIndex) viewModel.selectDhikrPreset(virtue.dhikrIndex)
+        details = ""
+        viewModel.selectTab(NavTab.TASBIH)
+    }
+
+    if (reading != 0) {
+        MushafScreen(surahs = state.quranSurahs, initialFile = reading, onBack = { reading = 0 })
+        return
+    }
+    Virtues.firstOrNull { it.id == details }?.let { virtue ->
+        BackHandler { details = "" }
+        VirtueScreen(virtue, ::act) { details = "" }
+        return
+    }
 
     if (allTimes) {
         BackHandler { allTimes = false }
@@ -104,7 +128,7 @@ fun HomeScreen(viewModel: IslamicViewModel) {
         Modifier
             .fillMaxSize()
             .background(colors.background)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(homeScroll)
             .testTag("home_screen")
     ) {
         Box(Modifier.fillMaxWidth().height(310.dp).background(HomeDark)) {
@@ -176,6 +200,8 @@ fun HomeScreen(viewModel: IslamicViewModel) {
                 Text("Editar horários de salah")
             }
 
+            VirtueBanners(friday, today.get(Calendar.DAY_OF_YEAR), ::act) { details = it.id }
+
             Surface(shape = RoundedCornerShape(24.dp), color = colors.surface) {
                 Column(Modifier.padding(16.dp)) {
                     Text("As minhas orações", fontWeight = FontWeight.Bold, color = colors.onSurface)
@@ -210,22 +236,6 @@ fun HomeScreen(viewModel: IslamicViewModel) {
                 Shortcut("Qur'an", Icons.AutoMirrored.Filled.MenuBook, "home_quran") { viewModel.selectTab(NavTab.QURAN) }
                 Shortcut("Tasbih", Icons.Default.Fingerprint, "home_tasbih") { viewModel.selectTab(NavTab.TASBIH) }
                 Shortcut("Calendário", Icons.Default.CalendarMonth, "home_calendar") { viewModel.selectTab(NavTab.CALENDAR) }
-            }
-
-            if (friday) {
-                Surface(
-                    onClick = { viewModel.selectTab(NavTab.QURAN) },
-                    shape = RoundedCornerShape(18.dp),
-                    color = HomeGold.copy(alpha = 0.2f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        "Leia hoje a Surah Al-Kahf",
-                        fontWeight = FontWeight.Bold,
-                        color = colors.onBackground,
-                        modifier = Modifier.padding(16.dp)
-                    )
-                }
             }
         }
     }
