@@ -58,3 +58,24 @@ jobs:
         with:
           name: ummah-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+
+  # O artefacto acima chega ao telefone dentro de um ZIP. Aqui o APK é publicado solto,
+  # com um link direto que o instalador do Android abre.
+  publicar:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Ummah-app
+      - name: Publicar o APK
+        run: |
+          gh release view apk >/dev/null 2>&1 || gh release create apk --target "$GITHUB_SHA" --latest=false \
+            --title "Ummah (APK)" --notes "Última versão da app. Descarregue o Ummah.apk e abra-o."
+          gh release upload apk Ummah.apk --clobber
