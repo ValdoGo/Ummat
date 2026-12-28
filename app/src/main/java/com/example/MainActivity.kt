@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -65,11 +66,14 @@ import com.example.ui.screens.QuranHub
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SettingsWithStats
 import com.example.ui.screens.TasbihScreen
+import com.example.ui.screens.WithDhikrReminders
 import com.example.ui.theme.MyApplicationTheme
 import com.example.util.AdhanNotifications
 import com.example.util.AdhanService
 import com.example.util.AdhanState
 import com.example.util.DhikrLog
+import com.example.util.DhikrReminders
+import com.example.util.DhikrService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -77,10 +81,29 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: IslamicViewModel by viewModels()
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openDhikr(intent)
+    }
+
+    /** "Começar" no lembrete: abre o Tasbih no dhikr e na meta escolhidos. */
+    private fun openDhikr(intent: Intent?) {
+        val id = intent?.getIntExtra(DhikrReminders.EXTRA_ID, -1) ?: -1
+        if (id < 0) return
+        intent?.removeExtra(DhikrReminders.EXTRA_ID)
+        stopService(Intent(this, DhikrService::class.java))
+        val reminder = DhikrReminders.list(this).firstOrNull { it.id == id } ?: return
+        viewModel.selectTab(NavTab.TASBIH)
+        viewModel.selectDhikrPreset(viewModel.dhikrPresets.indexOfFirst { it.title == reminder.dhikr })
+        viewModel.setTasbihTarget(reminder.target)
+    }
+
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        DhikrReminders.scheduleAll(this)
+        if (savedInstanceState == null) openDhikr(intent)
         setContent {
             val uiState by viewModel.uiState.collectAsState()
 
@@ -182,11 +205,13 @@ class MainActivity : ComponentActivity() {
                                 )
 
                                 NavTab.SETTINGS -> SettingsWithStats {
-                                    SettingsScreen(
-                                        state = uiState,
-                                        viewModel = viewModel,
-                                        onBack = { viewModel.selectTab(NavTab.PRAYER) }
-                                    )
+                                    WithDhikrReminders(viewModel.dhikrPresets.map { it.title }) {
+                                        SettingsScreen(
+                                            state = uiState,
+                                            viewModel = viewModel,
+                                            onBack = { viewModel.selectTab(NavTab.PRAYER) }
+                                        )
+                                    }
                                 }
                             }
                             }
