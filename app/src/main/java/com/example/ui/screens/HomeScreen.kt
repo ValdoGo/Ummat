@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.IslamicViewModel
 import com.example.ui.NavTab
+import com.example.ui.components.AdhanWarningCard
 import com.example.ui.components.Immersive
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -160,6 +161,8 @@ fun HomeScreen(viewModel: IslamicViewModel) {
             fun prayed(date: Calendar): Set<String> =
                 prefs.getStringSet("prayed_${dayKey.format(date.time)}", emptySet()) ?: emptySet()
             val done = remember(version) { prayed(today) }
+
+            AdhanWarningCard(state.isAdhanEnabled)
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 salah.forEach { (key, name, time) ->

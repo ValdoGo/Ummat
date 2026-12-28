@@ -223,6 +223,9 @@ object AdhanAlarmScheduler {
     private const val ADHAN_CODE = 1000
     private const val REMINDER_CODE = 1100
 
+    /** Dias marcados de uma vez: o adhan continua a tocar mesmo que a app não seja aberta. */
+    const val DAYS_AHEAD = 7
+
     fun scheduleAlarms(context: Context, after: Long = System.currentTimeMillis()) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -242,15 +245,33 @@ object AdhanAlarmScheduler {
             prefs.getString("override_$key", null)?.let { key to it }
         }.toMap()
 
+        var nextAt = Long.MAX_VALUE
+        var nextKey = ""
         PrayerCalculator.SALAH.forEachIndexed { index, key ->
-            PrayerCalculator.nextOccurrence(key, after, lat, lng, tz, method, madhab, overrides)?.let {
-                setAlarm(context, alarmManager, ADHAN_CODE + index, ACTION_ADHAN, key, it, tz, 0)
+            // Devolve as próximas DAYS_AHEAD ocorrências desta salah
+            fun occurrences(minutesBefore: Int) = generateSequence(
+                PrayerCalculator.nextOccurrence(key, after, lat, lng, tz, method, madhab, overrides, minutesBefore)
+            ) { PrayerCalculator.nextOccurrence(key, it, lat, lng, tz, method, madhab, overrides, minutesBefore) }
+                .take(DAYS_AHEAD)
+
+            occurrences(0).forEachIndexed { day, at ->
+                setAlarm(context, alarmManager, ADHAN_CODE + day * 10 + index, ACTION_ADHAN, key, at, tz, 0)
             }
             if (advance > 0) {
-                PrayerCalculator.nextOccurrence(key, after, lat, lng, tz, method, madhab, overrides, advance)?.let {
-                    setAlarm(context, alarmManager, REMINDER_CODE + index, ACTION_REMINDER, key, it, tz, advance)
+                occurrences(advance).forEachIndexed { day, at ->
+                    setAlarm(context, alarmManager, REMINDER_CODE + day * 10 + index, ACTION_REMINDER, key, at, tz, advance)
                 }
             }
+            // O adhan toca na primeira hora marcada (antecipada, se houver antecedência)
+            occurrences(advance).firstOrNull()?.let {
+                if (it < nextAt) {
+                    nextAt = it
+                    nextKey = key
+                }
+            }
+        }
+        if (nextKey.isNotEmpty()) {
+            prefs.edit().putLong("adhan_next_at", nextAt).putString("adhan_next_key", nextKey).apply()
         }
     }
 
@@ -296,13 +317,20 @@ object AdhanAlarmScheduler {
 
     fun cancelAllAlarms(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        for (code in (ADHAN_CODE..ADHAN_CODE + 6) + (REMINDER_CODE..REMINDER_CODE + 6)) {
-            val pendingIntent = PendingIntent.getBroadcast(
-                context, code, Intent(context, AdhanAlarmReceiver::class.java),
-                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-            ) ?: continue
-            alarmManager.cancel(pendingIntent)
-            pendingIntent.cancel()
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .remove("adhan_next_at").remove("adhan_next_key").apply()
+        val codes = DAYS_AHEAD * 10
+        // A ação tem de ser igual à do alarme marcado, senão o Android não o encontra
+        for ((base, alarmAction) in listOf(ADHAN_CODE to ACTION_ADHAN, REMINDER_CODE to ACTION_REMINDER)) {
+            for (code in base until base + DAYS_AHEAD * 10) {
+                val pendingIntent = PendingIntent.getBroadcast(
+                    context, code,
+                    Intent(context, AdhanAlarmReceiver::class.java).setAction(alarmAction),
+                    PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+                ) ?: continue
+                alarmManager.cancel(pendingIntent)
+                pendingIntent.cancel()
+            }
         }
     }
 }
@@ -316,6 +344,8 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         val prayerAt = intent.getLongExtra("trigger_at", 0L) + advance * 60_000L
         val prefs = context.getSharedPreferences(AdhanAlarmScheduler.PREFS_NAME, Context.MODE_PRIVATE)
         val playedKey = "adhan_played_$prayerKey"
+        // Mostrado em Definições, para confirmar que o telefone deixou o alarme chegar
+        prefs.edit().putLong("adhan_last_at", System.currentTimeMillis()).putString("adhan_last_key", prayerKey).apply()
 
         if (intent.action == AdhanAlarmScheduler.ACTION_REMINDER) {
             // O adhan toca N minutos antes da salah

@@ -51,7 +51,7 @@ class RequisitosTest {
     val now = System.currentTimeMillis()
     AdhanAlarmScheduler.scheduleAlarms(app, now)
 
-    assertEquals(10, alarms().size)
+    assertEquals(10 * AdhanAlarmScheduler.DAYS_AHEAD, alarms().size)
     for (key in PrayerCalculator.SALAH) {
       val expected = PrayerCalculator.nextOccurrence(
         key, now, -25.9692, 32.5732, TimeZone.getDefault(), "MuslimWorldLeague", "Shafi", emptyMap(), 10
@@ -62,6 +62,23 @@ class RequisitosTest {
       assertEquals(expected, reminder.triggerAtTime)
       assertNotNull("tem de ser setAlarmClock", reminder.alarmClockInfo)
     }
+  }
+
+  @Test
+  fun `sem abrir a app durante dias o adhan continua marcado`() {
+    val now = System.currentTimeMillis()
+    AdhanAlarmScheduler.scheduleAlarms(app, now)
+
+    val day = 24 * 3600_000L
+    for (key in PrayerCalculator.SALAH) {
+      val times = alarms().filter { intentOf(it).getStringExtra("prayer_key") == key }.map { it.triggerAtTime }.sorted()
+      assertEquals(AdhanAlarmScheduler.DAYS_AHEAD, times.distinct().size)
+      assertTrue(times.first() in now..now + day + 3600_000L)
+      assertTrue("tem de haver adhan daqui a 6 dias", times.last() > now + 6 * day - 3600_000L)
+    }
+
+    AdhanAlarmScheduler.cancelAllAlarms(app)
+    assertTrue(alarms().isEmpty())
   }
 
   private fun fire(action: String, advance: Int, triggerAt: Long) = AdhanAlarmReceiver().onReceive(

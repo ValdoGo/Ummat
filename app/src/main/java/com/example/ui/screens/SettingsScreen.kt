@@ -67,6 +67,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.AdhanStatusCard
 import com.example.ui.IslamicUiState
 import com.example.ui.IslamicViewModel
 import com.example.ui.theme.EmeraldAccent
@@ -450,6 +451,8 @@ fun SettingsScreen(
                     }
                 }
             }
+
+            item { AdhanStatusCard(state.isAdhanEnabled, state.adhanAdvanceMinutes) }
 
             // 3. APP LANGUAGE SECTION
             item {
