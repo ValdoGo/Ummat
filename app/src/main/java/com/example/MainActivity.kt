@@ -63,11 +63,15 @@ import com.example.ui.screens.EventsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.QuranHub
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.SettingsWithStats
 import com.example.ui.screens.TasbihScreen
 import com.example.ui.theme.MyApplicationTheme
 import com.example.util.AdhanNotifications
 import com.example.util.AdhanService
 import com.example.util.AdhanState
+import com.example.util.DhikrLog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
@@ -79,6 +83,18 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val uiState by viewModel.uiState.collectAsState()
+
+            // Regista cada toque do Tasbih para as estatísticas
+            LaunchedEffect(Unit) {
+                viewModel.uiState.collect { state ->
+                    val preset = viewModel.dhikrPresets[state.selectedDhikrIndex]
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            DhikrLog.onTotal(applicationContext, state.sessionTotalCount, preset.title, state.tasbihTarget)
+                        }
+                    }
+                }
+            }
 
             val permissionLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -165,11 +181,13 @@ class MainActivity : ComponentActivity() {
                                     viewModel = viewModel
                                 )
 
-                                NavTab.SETTINGS -> SettingsScreen(
-                                    state = uiState,
-                                    viewModel = viewModel,
-                                    onBack = { viewModel.selectTab(NavTab.PRAYER) }
-                                )
+                                NavTab.SETTINGS -> SettingsWithStats {
+                                    SettingsScreen(
+                                        state = uiState,
+                                        viewModel = viewModel,
+                                        onBack = { viewModel.selectTab(NavTab.PRAYER) }
+                                    )
+                                }
                             }
                             }
                         }
