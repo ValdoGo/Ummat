@@ -36,11 +36,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.SurahMeta
 import com.example.data.repository.QuranDataStore
 import com.example.ui.components.Immersive
+import com.example.util.Bookmarks
 import com.example.util.Mushaf
 
 private val ArchGold = Color(0xFFE9C46A)
@@ -77,6 +79,7 @@ internal fun QuranHome(
     val saved = remember {
         context.getSharedPreferences("ummah_prefs", Context.MODE_PRIVATE).getInt("mushaf_last_page", 0)
     }
+    val marks = remember { Bookmarks.mostUsed(context) }
     val file = if (saved == 0) Mushaf.FIRST_FILE else saved
     val surah = Mushaf.surahsOn(file).first()
     val name = surahs.firstOrNull { it.number == surah }?.name_english ?: "Surah $surah"
@@ -133,6 +136,44 @@ internal fun QuranHome(
             Modifier.padding(horizontal = 22.dp).offset(y = (-16).dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // Os 3 marcadores mais usados, a um toque.
+            if (marks.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Os meus marcadores", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Ver todos ›", color = colors.kicker, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable {
+                            Bookmarks.openTab = true
+                            onPdf()
+                        }.testTag("quran_all_marks")
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    marks.forEach { mark ->
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .shadow(3.dp, RoundedCornerShape(18.dp))
+                                .background(colors.card, RoundedCornerShape(18.dp))
+                                .clickable {
+                                    Bookmarks.used(context, mark.file)
+                                    onContinue(mark.file)
+                                }
+                                .padding(10.dp)
+                                .testTag("quran_mark_${mark.file}"),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Ribbon(mark.color, Modifier.size(width = 16.dp, height = 24.dp))
+                            Text(
+                                mark.title, color = colors.text, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                            Text("p. ${Mushaf.printedPage(mark.file)}", color = colors.sub, fontSize = 11.sp)
+                        }
+                    }
+                    repeat(3 - marks.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
             ModeRow(
                 colors, Icons.AutoMirrored.Filled.MenuBook, listOf(Color(0xFF1C9A70), Color(0xFF0B5B41)),
                 "Mushaf PDF", "Como no livro", "quran_pdf", onPdf
