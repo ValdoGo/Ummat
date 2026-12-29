@@ -126,6 +126,32 @@ class RequisitosTest {
     assertFalse(AdhanAlarmScheduler.hasAlarms(app))
   }
 
+  @Test
+  fun `antecedencia personalizada de 90 minutos toca, mesmo escolhida em cima da hora`() {
+    prefs.edit().putInt("adhan_advance_minutes", 90).commit()
+    fun next(after: Long) = PrayerCalculator.SALAH.mapNotNull {
+      PrayerCalculator.nextOccurrence(it, after, -25.9692, 32.5732, TimeZone.getDefault(), "MuslimWorldLeague", "Shafi")
+    }.min()
+    val prayerAt = next(System.currentTimeMillis())
+    fun reminders() = alarms().filter { intentOf(it).action == AdhanAlarmScheduler.ACTION_REMINDER }
+    fun minutesBefore(minutes: Int, seconds: Int = 0) = prayerAt - minutes * 60_000L + seconds * 1000L
+
+    // Com tempo: fica marcado 90 minutos antes
+    AdhanAlarmScheduler.applyAdvance(app, minutesBefore(120))
+    assertEquals(prayerAt - 90 * 60_000L, reminders().minOf { it.triggerAtTime })
+
+    // Escolhido quando o ecrã mostra "faltam 1h 30min": toca já
+    val now = minutesBefore(90, 30)
+    assertTrue("toca agora" in AdhanAlarmScheduler.applyAdvance(app, now)!!)
+    assertEquals(90, shadowOf(app).nextStartedService.getIntExtra("minutes_before", 0))
+
+    // Já muito tarde: explica que toca à hora e não toca antes
+    assertTrue("toca à hora" in AdhanAlarmScheduler.applyAdvance(app, minutesBefore(40))!!)
+    assertNull(shadowOf(app).nextStartedService)
+    assertTrue(reminders().none { it.triggerAtTime + 90 * 60_000L == prayerAt })
+    assertTrue(alarms().any { it.triggerAtTime == prayerAt })
+  }
+
   private fun fire(action: String, advance: Int, triggerAt: Long) = AdhanAlarmReceiver().onReceive(
     app,
     Intent(action).putExtra("prayer_key", "asr").putExtra("prayer_time", "15:13")

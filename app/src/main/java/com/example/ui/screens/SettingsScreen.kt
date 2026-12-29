@@ -363,7 +363,8 @@ fun SettingsScreen(
                                         FilterChip(
                                             selected = isCustomSelected,
                                             onClick = {
-                                                customMinutesInput = state.adhanAdvanceMinutes.toString()
+                                                // Vazio: o que escrever não se junta ao valor anterior
+                                                customMinutesInput = ""
                                                 showCustomMinutesDialog = true
                                             },
                                             label = {
@@ -751,7 +752,7 @@ fun SettingsScreen(
                         value = customMinutesInput,
                         onValueChange = { customMinutesInput = it.filter { ch -> ch.isDigit() }.take(3) },
                         label = { Text("Minutos antes") },
-                        placeholder = { Text("Ex: 10, 20, 45") },
+                        placeholder = { Text("Atual: ${state.adhanAdvanceMinutes}") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -789,7 +790,7 @@ fun SettingsScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        val parsed = customMinutesInput.toIntOrNull() ?: 15
+                        val parsed = customMinutesInput.toIntOrNull() ?: state.adhanAdvanceMinutes
                         viewModel.setAdhanAdvanceMinutes(parsed)
                         showCustomMinutesDialog = false
                     },

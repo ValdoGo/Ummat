@@ -816,7 +816,9 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(adhanAdvanceMinutes = minutes) }
         val prefs = getApplication<Application>().getSharedPreferences("ummah_prefs", Context.MODE_PRIVATE)
         prefs.edit().putInt("adhan_advance_minutes", minutes).apply()
-        rescheduleAdhanAlarms()
+        AdhanAlarmScheduler.applyAdvance(getApplication())?.let {
+            Toast.makeText(getApplication(), it, Toast.LENGTH_LONG).show()
+        }
     }
 
     fun setAdhanSound(soundKey: String) {

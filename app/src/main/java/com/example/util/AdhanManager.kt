@@ -336,6 +336,51 @@ object AdhanAlarmScheduler {
             }
         }
 
+    private const val JUST_PASSED = 75_000L
+    private val names = mapOf("fajr" to "Fajr", "dhuhr" to "Dhuhr", "asr" to "Asr", "maghrib" to "Maghrib", "isha" to "Isha")
+
+    /**
+     * Chamado quando a pessoa escolhe a antecedência: marca os alarmes e diz quando toca.
+     * Se a hora do aviso acabou de passar (ex.: "faltam 1h 30min" e escolheu 90), toca já.
+     */
+    fun applyAdvance(context: Context, now: Long = System.currentTimeMillis()): String? {
+        scheduleAlarms(context, now)
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val advance = prefs.getInt("adhan_advance_minutes", 0)
+        if (!prefs.getBoolean("is_adhan_enabled", true)) return null
+        val lat = prefs.getString("loc_lat", null)?.toDoubleOrNull() ?: return null
+        val lng = prefs.getString("loc_lng", null)?.toDoubleOrNull() ?: return null
+        val tz = prefs.getString("loc_tz", null)?.takeIf { prefs.getBoolean("loc_manual", false) }
+            ?.let { TimeZone.getTimeZone(it) } ?: TimeZone.getDefault()
+        val overrides = PrayerCalculator.KEYS.mapNotNull { key ->
+            prefs.getString("override_$key", null)?.let { key to it }
+        }.toMap()
+        val (key, prayerAt) = PrayerCalculator.SALAH.mapNotNull { salah ->
+            PrayerCalculator.nextOccurrence(
+                salah, now, lat, lng, tz, prefs.getString("calc_method", "MuslimWorldLeague") ?: "MuslimWorldLeague",
+                prefs.getString("madhab", "Shafi") ?: "Shafi", overrides
+            )?.let { salah to it }
+        }.minByOrNull { it.second } ?: return null
+
+        fun clock(at: Long) = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
+            .apply { timeZone = tz }.format(java.util.Date(at))
+        val name = names[key] ?: key
+        val triggerAt = prayerAt - advance * 60_000L
+        val message = when {
+            triggerAt > now -> "O adhan do $name toca às ${clock(triggerAt)}" +
+                if (advance > 0) " ($advance min antes)." else "."
+            now - triggerAt <= JUST_PASSED -> {
+                // A app está aberta: toca diretamente, e à hora certa só avisa
+                prefs.edit().putLong("adhan_played_$key", prayerAt).apply()
+                AdhanService.start(context, key, clock(prayerAt), advance)
+                "Faltam $advance min para o $name: o adhan toca agora."
+            }
+            else -> "Para o $name já faltam menos de $advance min, por isso toca à hora, ${clock(prayerAt)}."
+        }
+        AppLog.add(context, "Antecedência: $advance min. $message")
+        return message
+    }
+
     /** Alarme de experiência, igual ao do adhan, daqui a [minutes] minutos. */
     fun scheduleTest(context: Context, minutes: Int) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
