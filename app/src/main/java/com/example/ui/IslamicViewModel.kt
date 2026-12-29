@@ -810,6 +810,7 @@ class IslamicViewModel(application: Application) : AndroidViewModel(application)
         val prefs = getApplication<Application>().getSharedPreferences("ummah_prefs", Context.MODE_PRIVATE)
         prefs.edit().putBoolean("is_adhan_enabled", enabled).apply()
         rescheduleAdhanAlarms()
+        com.example.util.KeepAliveService.refresh(getApplication())
     }
 
     fun setAdhanAdvanceMinutes(minutes: Int) {

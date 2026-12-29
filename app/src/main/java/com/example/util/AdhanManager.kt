@@ -280,6 +280,7 @@ object AdhanAlarmScheduler {
         if (nextKey.isNotEmpty()) {
             prefs.edit().putLong("adhan_next_at", nextAt).putString("adhan_next_key", nextKey).apply()
             AppLog.add(context, "Adhans marcados para $DAYS_AHEAD dias. Próximo: $nextKey ${AppLog.time(nextAt)}")
+            KeepAliveService.update(context)
         }
     }
 
@@ -449,5 +450,6 @@ class AdhanBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         AppLog.add(context, "Aviso do sistema: ${intent?.action?.substringAfterLast('.')}")
         AdhanAlarmScheduler.scheduleAlarms(context)
+        KeepAliveService.refresh(context)
     }
 }

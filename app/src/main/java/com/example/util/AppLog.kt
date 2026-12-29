@@ -158,7 +158,9 @@ class LogHeartbeatReceiver : BroadcastReceiver() {
                 else -> "faltam ${(at - now) / 60_000} min para ${prefs.getString("adhan_next_key", "?")} (${AppLog.time(at, "HH:mm")})"
             }
             val set = if (AdhanAlarmScheduler.hasAlarms(context)) "alarmes marcados" else "SEM alarmes marcados"
-            AppLog.add(context, "Vivo: $status · $set")
+            val service = if (KeepAliveService.running) "serviço ativo" else "serviço parado"
+            AppLog.add(context, "Vivo: $status · $set · $service")
+            if (!KeepAliveService.running) KeepAliveService.refresh(context)
         }
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.util.AdhanReliability
+import com.example.util.KeepAliveService
 
 /** Aviso na Home enquanto o telefone puder calar o adhan com a app fechada. */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -79,8 +80,23 @@ fun AdhanStatusCard(adhanEnabled: Boolean, advanceMinutes: Int) {
             StatusRow("Notificações", notifications) { AdhanReliability.openNotificationSettings(context) }
             StatusRow("Alarmes à hora exata", exact) { AdhanReliability.openExactAlarmSettings(context) }
             StatusRow("Bateria sem restrições", battery) { AdhanReliability.askBatteryExemption(context) }
+            var keepAlive by remember { mutableStateOf(KeepAliveService.enabled(context)) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Manter o adhan ativo", fontSize = 14.sp, color = colors.onSurface)
+                    Text(
+                        "Mostra uma notificação fixa para o telefone não fechar a app.",
+                        fontSize = 12.sp, color = colors.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = keepAlive,
+                    onCheckedChange = { keepAlive = it; KeepAliveService.setEnabled(context, it) },
+                    modifier = Modifier.testTag("keep_alive_switch")
+                )
+            }
             Text(
-                "Em alguns telefones (Tecno, Infinix, itel, Xiaomi, Oppo, Vivo, Huawei) é preciso ligar também o arranque automático da Ummah.",
+                "Em alguns telefones (ZTE, Tecno, Infinix, itel, Xiaomi, Oppo, Vivo, Huawei) é preciso ligar também o arranque automático da Ummah.",
                 fontSize = 12.sp, color = colors.onSurfaceVariant
             )
             OutlinedButton(

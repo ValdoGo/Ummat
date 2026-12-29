@@ -12,6 +12,7 @@ import com.example.util.AdhanAlarmReceiver
 import com.example.data.AdhkarPeriod
 import com.example.util.AdhanAlarmScheduler
 import com.example.util.AppLog
+import com.example.util.KeepAliveService
 import com.example.util.LogHeartbeatReceiver
 import com.example.util.AdhkarProgress
 import com.example.util.AdhanService
@@ -150,6 +151,23 @@ class RequisitosTest {
     assertNull(shadowOf(app).nextStartedService)
     assertTrue(reminders().none { it.triggerAtTime + 90 * 60_000L == prayerAt })
     assertTrue(alarms().any { it.triggerAtTime == prayerAt })
+  }
+
+  @Test
+  fun `o servico que mantem o adhan liga por defeito e respeita as definicoes`() {
+    KeepAliveService.refresh(app)
+    assertEquals(KeepAliveService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
+    KeepAliveService.setEnabled(app, false)
+    assertNull(shadowOf(app).nextStartedService)
+    prefs.edit().putBoolean("keep_alive", true).putBoolean("is_adhan_enabled", false).commit()
+    KeepAliveService.refresh(app)
+    assertNull(shadowOf(app).nextStartedService)
+
+    val service = org.robolectric.Robolectric.buildService(KeepAliveService::class.java).create().startCommand(0, 1)
+    assertTrue(KeepAliveService.running)
+    assertNotNull(shadowOf(service.get()).lastForegroundNotification)
+    service.destroy()
+    assertFalse(KeepAliveService.running)
   }
 
   private fun fire(action: String, advance: Int, triggerAt: Long) = AdhanAlarmReceiver().onReceive(
