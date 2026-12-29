@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -90,6 +92,11 @@ fun SettingsScreen(
     val isPlayingAdhan = playbackState == PlaybackState.PLAYING && currentTrack?.id == "adhan_demo"
     var showAdhanSelectorDialog by remember { mutableStateOf(false) }
     var showCustomMinutesDialog by remember { mutableStateOf(false) }
+    var showLogs by rememberSaveable { mutableStateOf(false) }
+    if (showLogs) {
+        LogsScreen { showLogs = false }
+        return
+    }
     var customMinutesInput by remember { mutableStateOf(if (state.adhanAdvanceMinutes !in listOf(15, 30)) state.adhanAdvanceMinutes.toString() else "20") }
 
     val currentAdhanOption = AdhanAudioData.getOptionById(state.adhanSound)
@@ -453,6 +460,13 @@ fun SettingsScreen(
             }
 
             item { AdhanStatusCard(state.isAdhanEnabled, state.adhanAdvanceMinutes) }
+
+            item {
+                OutlinedButton(
+                    onClick = { showLogs = true },
+                    modifier = Modifier.fillMaxWidth().testTag("open_logs_btn")
+                ) { Text("📋 Logs do adhan") }
+            }
 
             // 3. APP LANGUAGE SECTION
             item {

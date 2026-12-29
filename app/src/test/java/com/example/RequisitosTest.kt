@@ -11,6 +11,8 @@ import com.example.ui.IslamicViewModel
 import com.example.util.AdhanAlarmReceiver
 import com.example.data.AdhkarPeriod
 import com.example.util.AdhanAlarmScheduler
+import com.example.util.AppLog
+import com.example.util.LogHeartbeatReceiver
 import com.example.util.AdhkarProgress
 import com.example.util.AdhanService
 import com.example.util.PrayerCalculator
@@ -104,6 +106,24 @@ class RequisitosTest {
     fun period(hour: Int) = AdhkarProgress.suggested("04:00", "15:30", "19:45", at(1, hour))
     assertEquals(listOf(AdhkarPeriod.NIGHT, AdhkarPeriod.MORNING, AdhkarPeriod.EVENING, AdhkarPeriod.NIGHT),
       listOf(2, 8, 17, 21).map { period(it) })
+  }
+
+  @Test
+  fun `os logs anotam quanto falta, os buracos e o alarme recebido`() {
+    AppLog.clear(app)
+    val now = System.currentTimeMillis()
+    AdhanAlarmScheduler.scheduleAlarms(app, now)
+    assertTrue(AdhanAlarmScheduler.hasAlarms(app))
+    LogHeartbeatReceiver.beat(app, now)
+    LogHeartbeatReceiver.beat(app, now + 40 * 60_000L)
+    fire(AdhanAlarmScheduler.ACTION_TEST, 0, now)
+
+    val log = AppLog.read(app).joinToString("\n")
+    for (part in listOf("Adhans marcados", "faltam ", "BURACO: 40 min", "ALARME RECEBIDO: asr")) {
+      assertTrue("falta '$part' em:\n$log", part in log)
+    }
+    AdhanAlarmScheduler.cancelAllAlarms(app)
+    assertFalse(AdhanAlarmScheduler.hasAlarms(app))
   }
 
   private fun fire(action: String, advance: Int, triggerAt: Long) = AdhanAlarmReceiver().onReceive(

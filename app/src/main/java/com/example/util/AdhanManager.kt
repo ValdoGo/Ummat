@@ -222,6 +222,8 @@ object AdhanAlarmScheduler {
     const val ACTION_REMINDER = "com.example.ACTION_PRAYER_REMINDER"
     private const val ADHAN_CODE = 1000
     private const val REMINDER_CODE = 1100
+    const val ACTION_TEST = "com.example.ACTION_TEST_ALARM"
+    private const val TEST_CODE = 1300
 
     /** Dias marcados de uma vez: o adhan continua a tocar mesmo que a app não seja aberta. */
     const val DAYS_AHEAD = 7
@@ -231,9 +233,14 @@ object AdhanAlarmScheduler {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
         cancelAllAlarms(context)
+        if (!prefs.getBoolean("is_adhan_enabled", true)) AppLog.add(context, "Adhan desligado em Ajustes: nada marcado")
         if (!prefs.getBoolean("is_adhan_enabled", true)) return
 
-        val lat = prefs.getString("loc_lat", null)?.toDoubleOrNull() ?: return
+        val lat = prefs.getString("loc_lat", null)?.toDoubleOrNull()
+        if (lat == null) {
+            AppLog.add(context, "Sem localização guardada: nenhum adhan marcado")
+            return
+        }
         val lng = prefs.getString("loc_lng", null)?.toDoubleOrNull() ?: return
         // Localização automática segue o relógio/fuso do telefone
         val savedTz = prefs.getString("loc_tz", null)?.takeIf { prefs.getBoolean("loc_manual", false) }
@@ -272,6 +279,7 @@ object AdhanAlarmScheduler {
         }
         if (nextKey.isNotEmpty()) {
             prefs.edit().putLong("adhan_next_at", nextAt).putString("adhan_next_key", nextKey).apply()
+            AppLog.add(context, "Adhans marcados para $DAYS_AHEAD dias. Próximo: $nextKey ${AppLog.time(nextAt)}")
         }
     }
 
@@ -307,12 +315,33 @@ object AdhanAlarmScheduler {
             alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, showApp), pendingIntent)
         } catch (e: SecurityException) {
             Log.e(TAG, "Sem permissão para alarmes exatos", e)
+            AppLog.add(context, "Sem permissão para alarmes exatos: o adhan pode atrasar")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
             } else {
                 alarmManager.set(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
             }
         }
+    }
+
+    /** Diz se o Android ainda guarda algum alarme de adhan (são apagados se a app for forçada a parar). */
+    fun hasAlarms(context: Context): Boolean =
+        listOf(ADHAN_CODE to ACTION_ADHAN, REMINDER_CODE to ACTION_REMINDER).any { (base, alarmAction) ->
+            (base until base + DAYS_AHEAD * 10).any { code ->
+                PendingIntent.getBroadcast(
+                    context, code,
+                    Intent(context, AdhanAlarmReceiver::class.java).setAction(alarmAction),
+                    PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+                ) != null
+            }
+        }
+
+    /** Alarme de experiência, igual ao do adhan, daqui a [minutes] minutos. */
+    fun scheduleTest(context: Context, minutes: Int) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val at = System.currentTimeMillis() + minutes * 60_000L
+        setAlarm(context, alarmManager, TEST_CODE, ACTION_TEST, "dhuhr", at, TimeZone.getDefault(), 0)
+        AppLog.add(context, "Teste marcado para ${AppLog.time(at)}. Feche a app e espere.")
     }
 
     fun cancelAllAlarms(context: Context) {
@@ -343,6 +372,14 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         val advance = intent.getIntExtra("advance_minutes", 0)
         val prayerAt = intent.getLongExtra("trigger_at", 0L) + advance * 60_000L
         val prefs = context.getSharedPreferences(AdhanAlarmScheduler.PREFS_NAME, Context.MODE_PRIVATE)
+        val expected = intent.getLongExtra("trigger_at", 0L)
+        val delay = (System.currentTimeMillis() - expected) / 1000
+        AppLog.add(context, "ALARME RECEBIDO: $prayerKey (previsto ${AppLog.time(expected)}, atraso ${delay}s)")
+        AppLog.add(context, AppLog.phoneState(context))
+        if (intent.action == AdhanAlarmScheduler.ACTION_TEST) {
+            AdhanService.start(context, prayerKey, prayerTime)
+            return
+        }
         val playedKey = "adhan_played_$prayerKey"
         // Mostrado em Definições, para confirmar que o telefone deixou o alarme chegar
         prefs.edit().putLong("adhan_last_at", System.currentTimeMillis()).putString("adhan_last_key", prayerKey).apply()
@@ -365,6 +402,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
 
 class AdhanBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
+        AppLog.add(context, "Aviso do sistema: ${intent?.action?.substringAfterLast('.')}")
         AdhanAlarmScheduler.scheduleAlarms(context)
     }
 }

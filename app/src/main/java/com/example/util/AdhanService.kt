@@ -155,6 +155,7 @@ class AdhanService : Service() {
             }
         } catch (e: Exception) {
             Log.e(TAG, "Não foi possível iniciar o serviço do adhan", e)
+            AppLog.add(this, "ERRO ao iniciar o serviço do adhan: $e")
             AdhanNotifications.showPrayerTime(this, prayerKey, prayerTime)
             stopSelf()
             return START_NOT_STICKY
@@ -168,6 +169,7 @@ class AdhanService : Service() {
             .requestAudioFocus(focus, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
         handler.removeCallbacks(timeout)
         handler.postDelayed(timeout, MAX_DURATION_MS)
+        AppLog.add(this, "Serviço do adhan iniciado ($prayerKey)")
         play()
         return START_NOT_STICKY
     }
@@ -194,9 +196,11 @@ class AdhanService : Service() {
                     prepare()
                     start()
                 }
+                AppLog.add(this, "A tocar o adhan: ${option.id}")
                 return
             } catch (e: Exception) {
                 Log.e(TAG, "Falha ao tocar adhan do asset ${option.assetPath}", e)
+                AppLog.add(this, "ERRO ao tocar o adhan ${option.id}: $e")
                 try { afd.close() } catch (_: Exception) {}
             }
         }
@@ -205,6 +209,7 @@ class AdhanService : Service() {
 
     private fun playSystemAlarm() {
         releasePlayer()
+        AppLog.add(this, "A tocar o som de alarme do telefone")
         try {
             val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
@@ -218,6 +223,7 @@ class AdhanService : Service() {
             handler.postDelayed(timeout, 60_000L)
         } catch (e: Exception) {
             Log.e(TAG, "Falha ao tocar o alarme do sistema", e)
+            AppLog.add(this, "ERRO ao tocar o som do telefone: $e")
         }
     }
 
@@ -248,6 +254,7 @@ class AdhanService : Service() {
     }
 
     override fun onDestroy() {
+        AppLog.add(this, "Serviço do adhan terminado")
         handler.removeCallbacks(timeout)
         releasePlayer()
         @Suppress("DEPRECATION")
@@ -270,6 +277,7 @@ class AdhanService : Service() {
                 ContextCompat.startForegroundService(context, intent)
             } catch (e: Exception) {
                 Log.e(TAG, "Arranque do adhan bloqueado pelo sistema", e)
+                AppLog.add(context, "BLOQUEADO pelo sistema o arranque do adhan: $e")
                 AdhanNotifications.showPrayerTime(context, prayerKey, prayerTime)
             }
         }
