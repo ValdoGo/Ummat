@@ -9,7 +9,9 @@ import android.os.VibratorManager
 import androidx.test.core.app.ApplicationProvider
 import com.example.ui.IslamicViewModel
 import com.example.util.AdhanAlarmReceiver
+import com.example.data.AdhkarPeriod
 import com.example.util.AdhanAlarmScheduler
+import com.example.util.AdhkarProgress
 import com.example.util.AdhanService
 import com.example.util.PrayerCalculator
 import com.example.util.QuranDownloads
@@ -79,6 +81,29 @@ class RequisitosTest {
 
     AdhanAlarmScheduler.cancelAllAlarms(app)
     assertTrue(alarms().isEmpty())
+  }
+
+  @Test
+  fun `os adhkar contam ate ao numero certo, passam ao seguinte e recomecam no dia seguinte`() {
+    for (period in AdhkarPeriod.entries) {
+      var state = AdhkarProgress.State()
+      var taps = 0
+      while (state.index < period.items.size) {
+        state = AdhkarProgress.count(period, state)
+        taps++
+      }
+      assertEquals(period.items.sumOf { it.repeat }, taps)
+      period.items.forEach { assertTrue(it.arabic.isNotBlank() && it.translation.isNotBlank() && it.reference.isNotBlank()) }
+    }
+
+    fun at(day: Int, hour: Int) = java.util.Calendar.getInstance().apply { clear(); set(2027, 0, day, hour, 0) }
+    AdhkarProgress.save(app, AdhkarPeriod.NIGHT, AdhkarProgress.State(2, 1), at(1, 23))
+    assertEquals(AdhkarProgress.State(2, 1), AdhkarProgress.load(app, AdhkarPeriod.NIGHT, at(2, 1)))
+    assertEquals(AdhkarProgress.State(), AdhkarProgress.load(app, AdhkarPeriod.NIGHT, at(2, 22)))
+
+    fun period(hour: Int) = AdhkarProgress.suggested("04:00", "15:30", "19:45", at(1, hour))
+    assertEquals(listOf(AdhkarPeriod.NIGHT, AdhkarPeriod.MORNING, AdhkarPeriod.EVENING, AdhkarPeriod.NIGHT),
+      listOf(2, 8, 17, 21).map { period(it) })
   }
 
   private fun fire(action: String, advance: Int, triggerAt: Long) = AdhanAlarmReceiver().onReceive(

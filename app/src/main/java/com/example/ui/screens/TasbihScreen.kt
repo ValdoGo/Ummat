@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.util.AdhkarProgress
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -80,8 +84,22 @@ fun TasbihScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val history by viewModel.tasbihHistory.collectAsState()
+    var adhkar by rememberSaveable { mutableStateOf(false) }
+
+    // Os Adhkar têm o seu próprio ecrã, que substitui o Tasbih por completo
+    if (adhkar) {
+        val times = uiState.prayerTimes?.prayer_times
+        val overrides = uiState.customPrayerOverrides
+        AdhkarScreen(
+            suggested = AdhkarProgress.suggested(
+                overrides["fajr"] ?: times?.fajr, overrides["asr"] ?: times?.asr, overrides["isha"] ?: times?.isha
+            )
+        ) { adhkar = false }
+        return
+    }
 
     TasbihScreen(
+        onOpenAdhkar = { adhkar = true },
         presets = viewModel.dhikrPresets,
         selectedDhikrIndex = uiState.selectedDhikrIndex,
         currentCount = uiState.tasbihCount,
@@ -110,7 +128,8 @@ fun TasbihScreen(
     onIncrement: () -> Unit,
     onReset: () -> Unit,
     onDeleteRecord: (Int) -> Unit,
-    onClearHistory: () -> Unit
+    onClearHistory: () -> Unit,
+    onOpenAdhkar: () -> Unit = {}
 ) {
     val currentPreset = presets.getOrNull(selectedDhikrIndex) ?: presets.first()
     val progress = if (targetCount > 0) (currentCount.toFloat() / targetCount.toFloat()).coerceIn(0f, 1f) else 0f
@@ -128,6 +147,13 @@ fun TasbihScreen(
     ) {
         item {
             Spacer(modifier = Modifier.height(4.dp))
+            Button(
+                onClick = onOpenAdhkar,
+                modifier = Modifier.fillMaxWidth().height(50.dp).testTag("open_adhkar_btn")
+            ) {
+                Text("📿 Adhkar · manhã, tarde e noite", fontWeight = FontWeight.Bold)
+            }
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = "Selecione o Dhikr",
                 style = MaterialTheme.typography.labelLarge,
