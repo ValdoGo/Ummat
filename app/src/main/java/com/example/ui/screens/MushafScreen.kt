@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -32,6 +33,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Search
@@ -83,10 +86,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.SurahMeta
+import com.example.util.Bookmarks
 import com.example.util.Mushaf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.example.util.Bookmark as Mark
 
 private const val PREF_LAST = "mushaf_last_page"
 private const val PREF_NIGHT = "mushaf_night"
@@ -115,7 +120,7 @@ fun MushafScreen(surahs: List<SurahMeta>, onBack: () -> Unit, initialFile: Int =
             onBack = onBack
         )
     } else {
-        MushafReader(startFile = openFile, onPage = { prefs.edit().putInt(PREF_LAST, it).apply() }) {
+        MushafReader(surahs = surahs, startFile = openFile, onPage = { prefs.edit().putInt(PREF_LAST, it).apply() }) {
             closeReader()
         }
     }
@@ -161,7 +166,9 @@ private fun MushafIndex(
 ) {
     val colors = MaterialTheme.colorScheme
     var askPage by rememberSaveable { mutableStateOf(false) }
-    var byJuz by rememberSaveable { mutableStateOf(false) }
+    // 0 = Surah, 1 = Juz, 2 = Marcadores
+    var tab by rememberSaveable { mutableIntStateOf(if (Bookmarks.openTab) 2 else 0) }
+    LaunchedEffect(Unit) { Bookmarks.openTab = false }
     val juzState = rememberLazyListState()
     val text = query.trim()
     val filtered = surahs.filter {
@@ -170,7 +177,11 @@ private fun MushafIndex(
     }
 
     Column(Modifier.fillMaxSize().background(colors.background)) {
-        MushafTopBar("Qur'an em PDF", if (byJuz) "Escolha o juz" else "Escolha a surah", onBack)
+        MushafTopBar(
+            "Qur'an em PDF",
+            listOf("Escolha a surah", "Escolha o juz", "As suas páginas guardadas")[tab],
+            onBack
+        )
 
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
@@ -186,18 +197,21 @@ private fun MushafIndex(
             }
         }
 
-        TabRow(selectedTabIndex = if (byJuz) 1 else 0, containerColor = colors.background, modifier = Modifier.padding(top = 8.dp)) {
-            listOf("Surah" to false, "Juz" to true).forEach { (label, value) ->
-                Tab(
-                    selected = byJuz == value,
-                    onClick = { byJuz = value },
-                    text = { Text(label, fontWeight = FontWeight.Bold) },
-                    modifier = Modifier.testTag(if (value) "mushaf_tab_juz" else "mushaf_tab_surah")
-                )
-            }
+        TabRow(selectedTabIndex = tab, containerColor = colors.background, modifier = Modifier.padding(top = 8.dp)) {
+            listOf("Surah" to "mushaf_tab_surah", "Juz" to "mushaf_tab_juz", "Marcadores" to "mushaf_tab_marks")
+                .forEachIndexed { index, (label, tag) ->
+                    Tab(
+                        selected = tab == index,
+                        onClick = { tab = index },
+                        text = { Text(label, fontWeight = FontWeight.Bold, maxLines = 1) },
+                        modifier = Modifier.testTag(tag)
+                    )
+                }
         }
 
-        if (byJuz) {
+        if (tab == 2) {
+            BookmarkList(surahs, onOpen)
+        } else if (tab == 1) {
             LazyColumn(
                 state = juzState,
                 modifier = Modifier.fillMaxSize(),
@@ -306,7 +320,7 @@ private fun PageDialog(onDismiss: () -> Unit, onOpen: (Int) -> Unit) {
 }
 
 @Composable
-private fun MushafReader(startFile: Int, onPage: (Int) -> Unit, onClose: () -> Unit) {
+private fun MushafReader(surahs: List<SurahMeta>, startFile: Int, onPage: (Int) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("ummah_prefs", Context.MODE_PRIVATE) }
     var zoomed by remember { mutableStateOf(false) }
@@ -314,6 +328,11 @@ private fun MushafReader(startFile: Int, onPage: (Int) -> Unit, onClose: () -> U
     // Guardado para não voltar à primeira página ao rodar o telefone.
     var current by rememberSaveable(startFile) { mutableIntStateOf(startFile) }
     val pager = rememberPagerState(initialPage = current - Mushaf.FIRST_FILE) { Mushaf.PAGE_COUNT }
+
+    var version by remember { mutableIntStateOf(0) }
+    val saved = remember(version, current) { Bookmarks.list(context).firstOrNull { it.file == current } }
+    var editing by remember { mutableStateOf<Mark?>(null) }
+    var removed by remember { mutableStateOf<Mark?>(null) }
 
     LaunchedEffect(pager.currentPage) {
         current = pager.currentPage + Mushaf.FIRST_FILE
@@ -351,6 +370,14 @@ private fun MushafReader(startFile: Int, onPage: (Int) -> Unit, onClose: () -> U
             )
         }
     }
+        // Fita no canto das páginas guardadas.
+        saved?.let {
+            Ribbon(
+                it.color,
+                Modifier.align(Alignment.TopEnd).padding(end = 28.dp).size(width = 24.dp, height = 44.dp)
+                    .testTag("mushaf_ribbon")
+            )
+        }
         // Um toque na página mostra ou esconde estas opções.
         if (controls) {
             Surface(
@@ -376,8 +403,52 @@ private fun MushafReader(startFile: Int, onPage: (Int) -> Unit, onClose: () -> U
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
+                    // Um toque guarda a página; outro toque retira-a.
+                    TextButton(
+                        onClick = {
+                            val mark = saved
+                            if (mark == null) {
+                                val new = Mark(current)
+                                Bookmarks.save(context, new)
+                                removed = null
+                                editing = new
+                            } else {
+                                Bookmarks.remove(context, current)
+                                removed = mark
+                            }
+                            version++
+                        },
+                        modifier = Modifier.testTag("mushaf_bookmark")
+                    ) {
+                        Icon(if (saved != null) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, null)
+                        Text(if (saved != null) "Guardada" else "Guardar")
+                    }
                 }
             }
+        }
+        removed?.let { mark ->
+            UndoBar(
+                mark,
+                onUndo = {
+                    Bookmarks.save(context, mark)
+                    removed = null
+                    version++
+                },
+                onDone = { removed = null },
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+        }
+    }
+
+    editing?.let { mark ->
+        BookmarkSheet(
+            mark,
+            "${surahName(surahs, mark.file)} · página ${Mushaf.printedPage(mark.file)} · Juz ${Bookmarks.juzOf(mark.file)}",
+            onDismiss = { editing = null }
+        ) {
+            Bookmarks.save(context, it)
+            editing = null
+            version++
         }
     }
 
