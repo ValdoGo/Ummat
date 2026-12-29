@@ -55,19 +55,47 @@ private val kalimat = Dhikr(
     "Refugio-me nas palavras perfeitas de Allah do mal daquilo que Ele criou.",
     3, "Protege contra picadas e criaturas venenosas durante a noite.", "Muslim 2709 · Tirmidhi 3604"
 )
-private val tres = Dhikr(
-    "tres", "Ikhlas, Falaq e Nas",
-    "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ\nقُلۡ هُوَ ٱللَّهُ أَحَدٌ ۝ ٱللَّهُ ٱلصَّمَدُ ۝ لَمۡ يَلِدۡ وَلَمۡ يُولَدۡ ۝ وَلَمۡ يَكُن لَّهُۥ كُفُوًا أَحَدُۢ\n\nبِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ\nقُلۡ أَعُوذُ بِرَبِّ ٱلۡفَلَقِ ۝ مِن شَرِّ مَا خَلَقَ ۝ وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ ۝ وَمِن شَرِّ ٱلنَّفَّـٰثَٰتِ فِي ٱلۡعُقَدِ ۝ وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ\n\nبِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ\nقُلۡ أَعُوذُ بِرَبِّ ٱلنَّاسِ ۝ مَلِكِ ٱلنَّاسِ ۝ إِلَٰهِ ٱلنَّاسِ ۝ مِن شَرِّ ٱلۡوَسۡوَاسِ ٱلۡخَنَّاسِ ۝ ٱلَّذِي يُوَسۡوِسُ فِي صُدُورِ ٱلنَّاسِ ۝ مِنَ ٱلۡجِنَّةِ وَٱلنَّاسِ",
-    "Qul huwallahu ahad… · Qul a'udhu birabbil-falaq… · Qul a'udhu birabbin-nas…",
-    "Diz: Ele é Allah, o Único… · Diz: Refugio-me no Senhor do amanhecer… · Diz: Refugio-me no Senhor das pessoas…",
-    3, "Três vezes de manhã e à tarde bastam contra todo o mal. Recite as três surahs seguidas em cada contagem.", "Abu Dawud 5082 · Tirmidhi 3575"
+private val ikhlas = Dhikr(
+    "ikhlas", "Surah Al-Ikhlas",
+    "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ\nقُلۡ هُوَ ٱللَّهُ أَحَدٌ ۝ ٱللَّهُ ٱلصَّمَدُ ۝ لَمۡ يَلِدۡ وَلَمۡ يُولَدۡ ۝ وَلَمۡ يَكُن لَّهُۥ كُفُوًا أَحَدُۢ",
+    "Qul huwallahu ahad. Allahus-samad. Lam yalid wa lam yulad. Wa lam yakun lahu kufuwan ahad.",
+    "Diz: Ele é Allah, o Único. Allah, o Absoluto, de Quem todos dependem. Não gerou nem foi gerado. E ninguém é igual a Ele.",
+    3, "Al-Ikhlas, Al-Falaq e An-Nas, três vezes de manhã e à tarde, bastam contra todo o mal.", "Abu Dawud 5082 · Tirmidhi 3575"
 )
-private val tresN = Dhikr(
-    "tresN", "Ikhlas, Falaq e Nas",
-    "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ\nقُلۡ هُوَ ٱللَّهُ أَحَدٌ ۝ ٱللَّهُ ٱلصَّمَدُ ۝ لَمۡ يَلِدۡ وَلَمۡ يُولَدۡ ۝ وَلَمۡ يَكُن لَّهُۥ كُفُوًا أَحَدُۢ\n\nبِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ\nقُلۡ أَعُوذُ بِرَبِّ ٱلۡفَلَقِ ۝ مِن شَرِّ مَا خَلَقَ ۝ وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ ۝ وَمِن شَرِّ ٱلنَّفَّـٰثَٰتِ فِي ٱلۡعُقَدِ ۝ وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ\n\nبِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ\nقُلۡ أَعُوذُ بِرَبِّ ٱلنَّاسِ ۝ مَلِكِ ٱلنَّاسِ ۝ إِلَٰهِ ٱلنَّاسِ ۝ مِن شَرِّ ٱلۡوَسۡوَاسِ ٱلۡخَنَّاسِ ۝ ٱلَّذِي يُوَسۡوِسُ فِي صُدُورِ ٱلنَّاسِ ۝ مِنَ ٱلۡجِنَّةِ وَٱلنَّاسِ",
-    "Qul huwallahu ahad… · Qul a'udhu birabbil-falaq… · Qul a'udhu birabbin-nas…",
-    "Diz: Ele é Allah, o Único… · Diz: Refugio-me no Senhor do amanhecer… · Diz: Refugio-me no Senhor das pessoas…",
-    3, "Antes de dormir: junte as mãos, sopre nelas, recite e passe-as pelo corpo, 3 vezes.", "Bukhari 5017"
+private val ikhlasN = Dhikr(
+    "ikhlasN", "Surah Al-Ikhlas",
+    "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ\nقُلۡ هُوَ ٱللَّهُ أَحَدٌ ۝ ٱللَّهُ ٱلصَّمَدُ ۝ لَمۡ يَلِدۡ وَلَمۡ يُولَدۡ ۝ وَلَمۡ يَكُن لَّهُۥ كُفُوًا أَحَدُۢ",
+    "Qul huwallahu ahad. Allahus-samad. Lam yalid wa lam yulad. Wa lam yakun lahu kufuwan ahad.",
+    "Diz: Ele é Allah, o Único. Allah, o Absoluto, de Quem todos dependem. Não gerou nem foi gerado. E ninguém é igual a Ele.",
+    3, "Antes de dormir, o Profeta ﷺ juntava as mãos, soprava nelas, recitava Al-Ikhlas, Al-Falaq e An-Nas e passava-as pelo corpo, três vezes.", "Bukhari 5017"
+)
+private val falaq = Dhikr(
+    "falaq", "Surah Al-Falaq",
+    "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ\nقُلۡ أَعُوذُ بِرَبِّ ٱلۡفَلَقِ ۝ مِن شَرِّ مَا خَلَقَ ۝ وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ ۝ وَمِن شَرِّ ٱلنَّفَّـٰثَٰتِ فِي ٱلۡعُقَدِ ۝ وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ",
+    "Qul a'udhu birabbil-falaq. Min sharri ma khalaq. Wa min sharri ghasiqin idha waqab. Wa min sharrin-naffathati fil-'uqad. Wa min sharri hasidin idha hasad.",
+    "Diz: Refugio-me no Senhor do amanhecer, do mal daquilo que Ele criou, do mal da escuridão quando se estende, do mal das que sopram nos nós e do mal do invejoso quando inveja.",
+    3, "Al-Ikhlas, Al-Falaq e An-Nas, três vezes de manhã e à tarde, bastam contra todo o mal.", "Abu Dawud 5082 · Tirmidhi 3575"
+)
+private val falaqN = Dhikr(
+    "falaqN", "Surah Al-Falaq",
+    "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ\nقُلۡ أَعُوذُ بِرَبِّ ٱلۡفَلَقِ ۝ مِن شَرِّ مَا خَلَقَ ۝ وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ ۝ وَمِن شَرِّ ٱلنَّفَّـٰثَٰتِ فِي ٱلۡعُقَدِ ۝ وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ",
+    "Qul a'udhu birabbil-falaq. Min sharri ma khalaq. Wa min sharri ghasiqin idha waqab. Wa min sharrin-naffathati fil-'uqad. Wa min sharri hasidin idha hasad.",
+    "Diz: Refugio-me no Senhor do amanhecer, do mal daquilo que Ele criou, do mal da escuridão quando se estende, do mal das que sopram nos nós e do mal do invejoso quando inveja.",
+    3, "Antes de dormir, o Profeta ﷺ juntava as mãos, soprava nelas, recitava Al-Ikhlas, Al-Falaq e An-Nas e passava-as pelo corpo, três vezes.", "Bukhari 5017"
+)
+private val nas = Dhikr(
+    "nas", "Surah An-Nas",
+    "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ\nقُلۡ أَعُوذُ بِرَبِّ ٱلنَّاسِ ۝ مَلِكِ ٱلنَّاسِ ۝ إِلَٰهِ ٱلنَّاسِ ۝ مِن شَرِّ ٱلۡوَسۡوَاسِ ٱلۡخَنَّاسِ ۝ ٱلَّذِي يُوَسۡوِسُ فِي صُدُورِ ٱلنَّاسِ ۝ مِنَ ٱلۡجِنَّةِ وَٱلنَّاسِ",
+    "Qul a'udhu birabbin-nas. Malikin-nas. Ilahin-nas. Min sharril-waswasil-khannas. Alladhi yuwaswisu fi sudurin-nas. Minal-jinnati wan-nas.",
+    "Diz: Refugio-me no Senhor das pessoas, o Rei das pessoas, o Deus das pessoas, do mal do sussurrador que se esconde, que sussurra no peito das pessoas, seja ele dos jinn ou das pessoas.",
+    3, "Al-Ikhlas, Al-Falaq e An-Nas, três vezes de manhã e à tarde, bastam contra todo o mal.", "Abu Dawud 5082 · Tirmidhi 3575"
+)
+private val nasN = Dhikr(
+    "nasN", "Surah An-Nas",
+    "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ\nقُلۡ أَعُوذُ بِرَبِّ ٱلنَّاسِ ۝ مَلِكِ ٱلنَّاسِ ۝ إِلَٰهِ ٱلنَّاسِ ۝ مِن شَرِّ ٱلۡوَسۡوَاسِ ٱلۡخَنَّاسِ ۝ ٱلَّذِي يُوَسۡوِسُ فِي صُدُورِ ٱلنَّاسِ ۝ مِنَ ٱلۡجِنَّةِ وَٱلنَّاسِ",
+    "Qul a'udhu birabbin-nas. Malikin-nas. Ilahin-nas. Min sharril-waswasil-khannas. Alladhi yuwaswisu fi sudurin-nas. Minal-jinnati wan-nas.",
+    "Diz: Refugio-me no Senhor das pessoas, o Rei das pessoas, o Deus das pessoas, do mal do sussurrador que se esconde, que sussurra no peito das pessoas, seja ele dos jinn ou das pessoas.",
+    3, "Antes de dormir, o Profeta ﷺ juntava as mãos, soprava nelas, recitava Al-Ikhlas, Al-Falaq e An-Nas e passava-as pelo corpo, três vezes.", "Bukhari 5017"
 )
 private val kursi = Dhikr(
     "kursi", "Ayat al-Kursi",
@@ -141,7 +169,7 @@ private val bihamdih = Dhikr(
 )
 
 enum class AdhkarPeriod(val id: String, val label: String, val time: String, val items: List<Dhikr>) {
-    MORNING("morning", "Manhã", "Depois do Fajr", listOf(asbahna, kursi, tres, sayyid, bismillah, bikaM, bihamdih)),
-    EVENING("evening", "Tarde", "Depois do Asr", listOf(amsayna, kursi, tres, sayyid, bismillah, kalimat, bikaE, bihamdih)),
-    NIGHT("night", "Noite", "Antes de dormir", listOf(tresN, kursiN, baqara, janbi, qini, amut, sub, ham, akb))
+    MORNING("morning", "Manhã", "Depois do Fajr", listOf(asbahna, kursi, ikhlas, falaq, nas, sayyid, bismillah, bikaM, bihamdih)),
+    EVENING("evening", "Tarde", "Depois do Asr", listOf(amsayna, kursi, ikhlas, falaq, nas, sayyid, bismillah, kalimat, bikaE, bihamdih)),
+    NIGHT("night", "Noite", "Antes de dormir", listOf(ikhlasN, falaqN, nasN, kursiN, baqara, janbi, qini, amut, sub, ham, akb))
 }
