@@ -4,6 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -77,7 +79,8 @@ internal fun BookmarkSheet(bookmark: Bookmark, info: String, onDismiss: () -> Un
     var color by remember(bookmark.file) { mutableIntStateOf(bookmark.color) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
-            Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            // Com o teclado aberto ou o telefone deitado, o botão Guardar continua acessível.
+            Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("Guardar marcador", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)

@@ -104,6 +104,9 @@ fun MushafScreen(surahs: List<SurahMeta>, onBack: () -> Unit, initialFile: Int =
     var openFile by rememberSaveable { mutableIntStateOf(initialFile) } // 0 = lista
     var query by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
+    // 0 = Surah, 1 = Juz, 2 = Marcadores. Fica aqui para se manter ao voltar do leitor.
+    var tab by rememberSaveable { mutableIntStateOf(if (Bookmarks.openTab) 2 else 0) }
+    LaunchedEffect(Unit) { Bookmarks.openTab = false }
 
     // Quem veio de "Continuar" volta ao ecrã inicial; quem veio da lista volta à lista.
     val closeReader = { if (initialFile != 0) onBack() else openFile = 0 }
@@ -115,6 +118,8 @@ fun MushafScreen(surahs: List<SurahMeta>, onBack: () -> Unit, initialFile: Int =
             query = query,
             onQuery = { query = it },
             listState = listState,
+            tab = tab,
+            onTab = { tab = it },
             lastFile = prefs.getInt(PREF_LAST, 0),
             onOpen = { openFile = it },
             onBack = onBack
@@ -160,15 +165,14 @@ private fun MushafIndex(
     query: String,
     onQuery: (String) -> Unit,
     listState: LazyListState,
+    tab: Int,
+    onTab: (Int) -> Unit,
     lastFile: Int,
     onOpen: (Int) -> Unit,
     onBack: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     var askPage by rememberSaveable { mutableStateOf(false) }
-    // 0 = Surah, 1 = Juz, 2 = Marcadores
-    var tab by rememberSaveable { mutableIntStateOf(if (Bookmarks.openTab) 2 else 0) }
-    LaunchedEffect(Unit) { Bookmarks.openTab = false }
     val juzState = rememberLazyListState()
     val text = query.trim()
     val filtered = surahs.filter {
@@ -183,17 +187,20 @@ private fun MushafIndex(
             onBack
         )
 
-        Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (lastFile != 0) {
-                Button(onClick = { onOpen(lastFile) }, modifier = Modifier.weight(1f)) {
-                    Text("Continuar p. ${Mushaf.printedPage(lastFile)}", maxLines = 1)
+        // A procura é de surahs e juz; não se aplica aos marcadores.
+        if (tab != 2) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (lastFile != 0) {
+                    Button(onClick = { onOpen(lastFile) }, modifier = Modifier.weight(1f)) {
+                        Text("Continuar p. ${Mushaf.printedPage(lastFile)}", maxLines = 1)
+                    }
                 }
-            }
-            OutlinedButton(onClick = { askPage = true }, modifier = Modifier.weight(1f)) {
-                Text("Ir para a página", maxLines = 1)
+                OutlinedButton(onClick = { askPage = true }, modifier = Modifier.weight(1f)) {
+                    Text("Ir para a página", maxLines = 1)
+                }
             }
         }
 
@@ -202,7 +209,7 @@ private fun MushafIndex(
                 .forEachIndexed { index, (label, tag) ->
                     Tab(
                         selected = tab == index,
-                        onClick = { tab = index },
+                        onClick = { onTab(index) },
                         text = { Text(label, fontWeight = FontWeight.Bold, maxLines = 1) },
                         modifier = Modifier.testTag(tag)
                     )
