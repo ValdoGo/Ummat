@@ -101,7 +101,9 @@ object AppLog {
 /** De 5 em 5 minutos anota quanto falta para o adhan. Buracos no registo mostram quando a app foi parada. */
 class LogHeartbeatReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        beat(context)
+        if (enabled(context)) beat(context)
+        AdhanAlarmScheduler.watchdog(context)
+        if (!KeepAliveService.running) KeepAliveService.refresh(context)
         schedule(context)
     }
 
@@ -125,11 +127,8 @@ class LogHeartbeatReceiver : BroadcastReceiver() {
         )
 
         fun schedule(context: Context) {
+            // Corre mesmo com o registo desligado, porque também repõe alarmes apagados
             val alarms = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-            if (!enabled(context)) {
-                alarms.cancel(pending(context))
-                return
-            }
             val at = System.currentTimeMillis() + INTERVAL
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -160,7 +159,6 @@ class LogHeartbeatReceiver : BroadcastReceiver() {
             val set = if (AdhanAlarmScheduler.hasAlarms(context)) "alarmes marcados" else "SEM alarmes marcados"
             val service = if (KeepAliveService.running) "serviço ativo" else "serviço parado"
             AppLog.add(context, "Vivo: $status · $set · $service")
-            if (!KeepAliveService.running) KeepAliveService.refresh(context)
         }
     }
 }
