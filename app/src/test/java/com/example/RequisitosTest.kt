@@ -177,6 +177,32 @@ class RequisitosTest {
   )
 
   @Test
+  fun `se o telefone apagar os alarmes a app repoe-nos e toca o que falhou`() {
+    val now = System.currentTimeMillis()
+    AdhanAlarmScheduler.scheduleAlarms(app, now)
+    val first = prefs.getLong("adhan_next_at", 0L)
+    val total = alarms().size
+
+    // O alarme não chegou: toca uma só vez e marca os seguintes
+    AdhanAlarmScheduler.watchdog(app, first + 60_000L)
+    assertEquals(AdhanService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
+    assertTrue(prefs.getLong("adhan_next_at", 0L) > first)
+    AdhanAlarmScheduler.watchdog(app, first + 120_000L)
+    assertNull(shadowOf(app).nextStartedService)
+
+    // Alarmes apagados antes da hora: são repostos sem tocar
+    AdhanAlarmScheduler.cancelAllAlarms(app)
+    AdhanAlarmScheduler.watchdog(app, now)
+    assertTrue(AdhanAlarmScheduler.hasAlarms(app))
+    assertEquals(total, alarms().size)
+    assertNull(shadowOf(app).nextStartedService)
+
+    // Muito atrasado: não toca fora de horas
+    AdhanAlarmScheduler.watchdog(app, prefs.getLong("adhan_next_at", 0L) + 30 * 60_000L)
+    assertNull(shadowOf(app).nextStartedService)
+  }
+
+  @Test
   fun `o adhan antecipado toca uma vez e nao repete na hora`() {
     val prayerAt = System.currentTimeMillis() + 600_000L
     fire(AdhanAlarmScheduler.ACTION_REMINDER, 10, prayerAt - 600_000L)

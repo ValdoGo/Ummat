@@ -337,6 +337,41 @@ object AdhanAlarmScheduler {
             }
         }
 
+    private const val LATE_AFTER = 20_000L
+    private const val STILL_VALID = 10 * 60_000L
+
+    /**
+     * Rede de segurança, chamada enquanto a app está viva: alguns telefones apagam os alarmes sem
+     * fechar a app. Se o alarme não chegou, toca o adhan; se os alarmes desapareceram, repõe-nos.
+     */
+    fun watchdog(context: Context, now: Long = System.currentTimeMillis()) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("is_adhan_enabled", true) || prefs.getString("loc_lat", null) == null) return
+        val nextAt = prefs.getLong("adhan_next_at", 0L)
+        val key = prefs.getString("adhan_next_key", null)
+        // Acabou de chegar a hora: dá tempo ao alarme do Android
+        if (nextAt > 0 && now >= nextAt && now - nextAt <= LATE_AFTER) return
+
+        if (nextAt > 0 && key != null && now > nextAt) {
+            if (prefs.getLong("adhan_last_at", 0L) < nextAt) {
+                if (now - nextAt <= STILL_VALID) {
+                    val advance = prefs.getInt("adhan_advance_minutes", 0)
+                    val prayerAt = nextAt + advance * 60_000L
+                    prefs.edit().putLong("adhan_played_$key", prayerAt)
+                        .putLong("adhan_last_at", now).putString("adhan_last_key", key).apply()
+                    AppLog.add(context, "O alarme de $key não chegou: a app toca o adhan agora")
+                    AdhanService.start(context, key, AppLog.time(prayerAt, "HH:mm"), advance)
+                } else {
+                    AppLog.add(context, "O adhan de $key das ${AppLog.time(nextAt, "HH:mm")} ficou por tocar")
+                }
+            }
+            scheduleAlarms(context, now)
+        } else if (nextAt == 0L || !hasAlarms(context)) {
+            if (nextAt > 0) AppLog.add(context, "Os alarmes tinham sido apagados: a repor")
+            scheduleAlarms(context, now)
+        }
+    }
+
     private const val JUST_PASSED = 75_000L
     private val names = mapOf("fajr" to "Fajr", "dhuhr" to "Dhuhr", "asr" to "Asr", "maghrib" to "Maghrib", "isha" to "Isha")
 
@@ -430,7 +465,11 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         // Mostrado em Definições, para confirmar que o telefone deixou o alarme chegar
         prefs.edit().putLong("adhan_last_at", System.currentTimeMillis()).putString("adhan_last_key", prayerKey).apply()
 
-        if (intent.action == AdhanAlarmScheduler.ACTION_REMINDER) {
+        if (intent.action == AdhanAlarmScheduler.ACTION_REMINDER &&
+            kotlin.math.abs(prefs.getLong(playedKey, 0L) - prayerAt) < 90_000L
+        ) {
+            AppLog.add(context, "O adhan de $prayerKey já tinha tocado: não repete")
+        } else if (intent.action == AdhanAlarmScheduler.ACTION_REMINDER) {
             // O adhan toca N minutos antes da salah
             prefs.edit().putLong(playedKey, prayerAt).apply()
             AdhanService.start(context, prayerKey, prayerTime, advance)

@@ -5,8 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -20,6 +22,21 @@ import com.example.MainActivity
  */
 class KeepAliveService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
+
+    /** A cada minuto com o telefone acordado, e ao ligar o ecrã, confirma que os alarmes existem. */
+    private val watcher = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent?) = AdhanAlarmScheduler.watchdog(context)
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_TICK)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        ContextCompat.registerReceiver(this, watcher, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
@@ -46,6 +63,7 @@ class KeepAliveService : Service() {
     }
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(watcher) }
         running = false
         AppLog.add(this, "Serviço \"Adhan ativo\" desligado")
         super.onDestroy()
